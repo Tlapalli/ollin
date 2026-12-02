@@ -185,3 +185,25 @@ describe('size', () => {
     expect([game.width, game.height, game.viewport.scale]).toEqual([640, 360, 1])
   })
 })
+
+it('a hidden tab resumes from where it left instead of jumping ahead', async () => {
+  const frames: FrameRequestCallback[] = []
+  const page = Object.assign(new EventTarget(), { hidden: false })
+  Object.assign(globalThis, { document: page, requestAnimationFrame: (f: FrameRequestCallback) => frames.push(f), cancelAnimationFrame() {} })
+  const game = await createGame({ canvas: { width: 1, height: 1 } as HTMLCanvasElement })
+  const steps: number[] = []
+  game.system((dt) => void steps.push(+dt.toFixed(3)))
+  game.start()
+  const frame = (t: number) => frames.shift()!(t)
+  frame(1000)
+  frame(1016)
+  page.hidden = true
+  page.dispatchEvent(new Event('visibilitychange')) // no frames while hidden
+  page.hidden = false
+  page.dispatchEvent(new Event('visibilitychange'))
+  frame(60_000)
+  frame(60_016)
+  game.stop()
+  Reflect.deleteProperty(globalThis, 'document')
+  expect(steps).toEqual([0, 0.016, 0, 0.016])
+})

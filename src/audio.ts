@@ -23,7 +23,10 @@ export interface Audio {
 /** Resource key for the `Audio` registered by `audio()`. */
 export const Audio = token<Audio>('Audio')
 
-/** Plugin that sets up Web Audio and registers the `Audio` resource. Browsers start audio after the first input. */
+/**
+ * Plugin that sets up Web Audio and registers the `Audio` resource. Browsers start audio after the first input; audio
+ * pauses while the page is hidden.
+ */
 export const audio = (): Plugin => (game) => {
   const context = new AudioContext()
   const master = context.createGain()
@@ -42,6 +45,17 @@ export const audio = (): Plugin => (game) => {
     void context.resume()
   }
   for (const type of ['pointerdown', 'keydown', 'touchend']) addEventListener(type, unlock)
+  // Silence a hidden tab (music would play on in the background) and resume where it was when it comes back.
+  let muted = false
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && context.state === 'running') {
+      muted = true
+      void context.suspend()
+    } else if (!document.hidden && muted) {
+      muted = false
+      void context.resume()
+    }
+  })
 
   game.set(Audio, {
     context,
