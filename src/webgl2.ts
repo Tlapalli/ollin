@@ -1,5 +1,5 @@
 import type { Plugin } from './core'
-import { createRenderer, FLOATS_PER_PARTICLE, type Backend, type RendererOptions } from './render'
+import { clearColor, createRenderer, FLOATS_PER_PARTICLE, type Backend, type RendererOptions } from './render'
 
 // Sprites arrive as entity ids; the shader reads their components straight from the ECS arrays, uploaded as they are
 // into texture array layers (1024 entities per row, one layer per field; see SpriteData for the order).
@@ -27,6 +27,8 @@ flat out vec4 v_rect;
 flat out vec4 v_params;
 flat out vec4 v_size;
 flat out int v_mode;
+out vec2 v_corner;
+flat out int v_round;
 ivec2 at;
 float F(int layer) { return texelFetch(u_floats, ivec3(at, layer), 0).r; }
 uint U(int layer) { return texelFetch(u_uints, ivec3(at, layer), 0).r; }
@@ -77,7 +79,10 @@ void main() {
   if (B(1) != 0u) at01.y = 1.0 - at01.y;
   uint tint = U(1);
   v_tint = vec4(vec3(uvec3(tint >> 16u, tint >> 8u, tint) & 255u) / 255.0, clamp(F(6), 0.0, 1.0));
-  vec2 local = (at01 - 0.5) * size;
+  v_corner = a_corner;
+  v_round = int(B(8));
+  vec2 anchor = B(7) == 1u ? vec2(F(19), F(20)) : vec2(0.5);
+  vec2 local = (at01 - anchor) * size;
   float c = cos(angle), s = sin(angle);
   vec2 world = position.xy + vec2(local.x * c - local.y * s, local.x * s + local.y * c);
   gl_Position = u_viewProj * vec4(world, position.z, 1.0);
@@ -124,6 +129,8 @@ flat in vec4 v_rect;
 flat in vec4 v_params;
 flat in vec4 v_size;
 flat in int v_mode;
+in vec2 v_corner;
+flat in int v_round;
 out vec4 color;
 // Sprite pixel p of a sprite \`size\` long to a pixel of a \`source\`-long frame whose borders a, b stay unscaled.
 float slice(float p, float size, float source, float a, float b) {
@@ -137,6 +144,9 @@ void main() {
   else if (v_mode == 2) uv = v_rect.xy + vec2(slice(v_local.x, v_size.x, v_size.z, v_params.x, v_params.y), slice(v_local.y, v_size.y, v_size.w, v_params.z, v_params.w)) / v_size.zw * v_rect.zw;
   // Textures are premultiplied, so alpha scales every channel.
   color = texture(u_texture, uv) * vec4(v_tint.rgb, 1.0) * v_tint.a;
+  // Circle: fade out past the ellipse that fits the quad, over about one screen pixel.
+  float d = length(v_corner * 2.0 - 1.0);
+  if (v_round == 1) color *= clamp((1.0 - d) / max(fwidth(d), 1e-4) + 0.5, 0.0, 1.0);
 }`
 
 function link(gl: WebGL2RenderingContext, vert: string, frag: string) {
@@ -158,10 +168,11 @@ function compile(gl: WebGL2RenderingContext, type: number, src: string) {
 
 /** Sprite renderer on WebGL2, available in every current browser. */
 export const webgl2 =
-  ({ background = [0.1, 0.1, 0.1, 1] }: RendererOptions = {}): Plugin =>
+  (options: RendererOptions = {}): Plugin =>
   (game) => {
     const { canvas } = game
-    const renderer = createRenderer(game, webgl2Backend(canvas, background))
+    const background = clearColor(options.background)
+    const renderer = createRenderer(game, webgl2Backend(canvas, background), options)
     // Browsers drop the context under memory pressure, in backgrounded tabs on mobile and on GPU resets. preventDefault
     // asks for it back; once restored, a new backend uploads every texture again.
     canvas.addEventListener('webglcontextlost', (e) => e.preventDefault())

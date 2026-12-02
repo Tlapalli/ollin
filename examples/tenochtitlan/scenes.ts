@@ -144,7 +144,7 @@ function stage(game: Game, chapter: Chapter) {
   for (const z of [FX, FLASH]) renderer.additive.add(z)
   const ui = game.height / 360
   const text = (value: string, options: TextOptions) =>
-    spawnText(world, assets.ui, value, {
+    spawnText(game, assets.ui, value, {
       z: HUD,
       align: 'center',
       ...options,
@@ -295,9 +295,9 @@ const level =
     // Torches: a post with a flame and a soft glow attached to it, both additive.
     const flame = (parent: Entity, dy: number) => {
       const fire = world.spawn([Position], [Sprite, { w: 16, h: 16, texture: assets.fire }], [Animation, { count: 2, fps: 8 }])
-      attach(world, fire, parent, { y: dy, z: FX - Position.z[parent] })
+      attach(game, fire, parent, { y: dy, z: FX - Position.z[parent] })
       const glow = world.spawn([Position], [Sprite, { w: 72, h: 72, texture: assets.spark, tint: 0xf28c28, alpha: 0.35 }])
-      attach(world, glow, parent, { y: dy, z: FX - Position.z[parent] })
+      attach(game, glow, parent, { y: dy, z: FX - Position.z[parent] })
     }
     for (const o of things('torch')) flame(world.spawn([Position, { x: o.x, y: o.y - 8, z: ITEMS }], [Sprite, { w: 16, h: 16, texture: assets.tiles, frame: 10, tint: chapter.light.tiles }]), -10)
     for (const e of map.layers.decor ?? []) if (Sprite.frame[e] === 10) flame(e, -10)
@@ -764,8 +764,8 @@ const level =
       // Its health rides above it: a bar attached to the captain.
       const frame = world.spawn([Position], [Sprite, { w: 44, h: 6, tint: 0x0b0a0c, alpha: 0.8 }])
       captain.bar = world.spawn([Position], [Sprite, { w: 40, h: 3, tint: 0xb5302a }])
-      attach(world, frame, captain.e, { y: -38, z: 0.4 })
-      attach(world, captain.bar, captain.e, { y: -38, z: 0.5 })
+      attach(game, frame, captain.e, { y: -38, z: 0.4 })
+      attach(game, captain.bar, captain.e, { y: -38, z: 0.5 })
       tween(game, captain.e, Position, { x: captainSpot.x }, { duration: 1.6, ease: ease.out, onDone: () => (captain.alive = true) })
     })
     game.system((dt) => {

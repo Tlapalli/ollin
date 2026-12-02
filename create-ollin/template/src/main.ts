@@ -7,7 +7,7 @@ const game = await createGame({
   canvas,
   size: 'auto',
   // devtools (fps, entity counts, inspector) only while developing; the key left of 1 toggles it.
-  plugins: [webgl2({ background: [0.07, 0.05, 0.09, 1] }), input(), ...(import.meta.env.DEV ? [devtools()] : [])],
+  plugins: [webgl2({ background: 0x120d17 }), input(), ...(import.meta.env.DEV ? [devtools()] : [])],
 })
 
 await game.scene(play)

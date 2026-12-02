@@ -21,6 +21,7 @@ interface TransformContext {
  * and loads every declared asset. It checks that each file exists (with the line of the directive when it does not)
  * and writes `game.ollin.d.ts` next to the file so editors and `tsc` know the types of `assets`.
  * `plugins: [ollin()]` in `vite.config.ts`.
+ * @experimental The directive grammar may still grow and change after beta.
  */
 export function ollin(options: OllinPluginOptions = {}) {
   const runtime = options.runtime ?? '@tlapalli/ollin'

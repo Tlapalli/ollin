@@ -90,17 +90,19 @@ export class Query {
 
   constructor(readonly components: readonly Component[]) {}
 
+  /** @internal */
   matches(e: Entity) {
     return this.components.every((c) => meta(c).present[e] === 1)
   }
 
+  /** @internal */
   insert(e: Entity) {
     if ((this.slot[e] ?? -1) >= 0) return
     this.slot[e] = this.entities.push(e) - 1
     this.version++
   }
 
-  /** Swap-remove: iterate `entities` backwards if a system despawns while iterating. */
+  /** @internal Swap-remove: iterate `entities` backwards if a system despawns while iterating. */
   delete(e: Entity) {
     const i = this.slot[e] ?? -1
     if (i < 0) return

@@ -8,7 +8,7 @@ const canvas = document.querySelector('canvas')!
 const game = await createGame({
   canvas,
   size: 'auto',
-  plugins: [webgl2({ background: [0.07, 0.05, 0.09, 1] }), input(), audio(), devtools({ open: false })],
+  plugins: [webgl2({ background: 0x120d17 }), input(), audio(), devtools({ open: false })],
 })
 
 await game.scene(menu)

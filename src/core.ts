@@ -230,3 +230,14 @@ export async function createGame(options: GameOptions): Promise<Game> {
   for (const plugin of plugins) await plugin(game)
   return game
 }
+
+/**
+ * Waits for several loads like `Promise.all` and reports each one that finishes, for a loading bar:
+ * `const [t, s] = await withProgress([renderer.loadTextures({...}), audio.loadSounds({...})], (done, total) => (Sprite.w[bar] = (200 * done) / total))`.
+ * Each task counts once, so pass separate loads for a finer bar. Start the game first (`game.start()`) so the bar draws.
+ */
+export function withProgress<const T extends readonly unknown[]>(tasks: T, onProgress: (done: number, total: number) => void): Promise<{ -readonly [K in keyof T]: Awaited<T[K]> }> {
+  let done = 0
+  onProgress(0, tasks.length)
+  return Promise.all(tasks.map((task) => Promise.resolve(task).then((value) => (onProgress(++done, tasks.length), value)))) as never
+}

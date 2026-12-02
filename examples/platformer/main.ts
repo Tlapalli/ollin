@@ -10,7 +10,7 @@ const renderer = new URLSearchParams(location.search).has('webgpu') ? webgpu : w
 const game = await createGame({
   canvas,
   size: 'auto',
-  plugins: [renderer({ background: [0.11, 0.09, 0.08, 1] }), input(), rapier({ gravity: 25, scale: 32 }), audio(), devtools({ components: { RigidBody, Collider } })],
+  plugins: [renderer({ background: 0x1c1714 }), input(), rapier({ gravity: 25, scale: 32 }), audio(), devtools({ components: { RigidBody, Collider } })],
 })
 
 await game.scene(level)

@@ -10,6 +10,7 @@ import {
   hit,
   Input,
   loadTilemap,
+  type TilemapAsset,
   Position,
   Renderer,
   Rotation,
@@ -58,12 +59,14 @@ const Foe = defineComponent({ kind: u8, hp: u8, speed: f32, ground: f32, shadow:
 const Dart = defineComponent({ vx: f32, vy: f32, life: f32, ground: f32, shadow: u32 })
 
 const url = (file: string) => new URL(`./${file}`, import.meta.url).href
+let level: Promise<TilemapAsset> | undefined
 const art = (file: string, w: number, h: number) => [url(file), { frameWidth: w, frameHeight: h, filter: 'nearest' }] as const
 
 async function load(game: Game) {
   const renderer = game.get(Renderer)
   const [map, textures, sounds, font] = await Promise.all([
-    loadTilemap(game, url('map.tmj')),
+    // The map loads once; every scene (restarts too) spawns its own copy.
+    (level ??= loadTilemap(game, url('map.tmj'))).then((l) => l.spawn()),
     renderer.loadTextures({
       ocelotl: art('ocelotl.png', 16, 24),
       walker: art('tzitzimitl.png', 16, 20),
@@ -73,7 +76,7 @@ async function load(game: Game) {
       heart: art('heart.png', 9, 9),
       spark: url('spark.png'),
     }),
-    game.get(Audio).load({
+    game.get(Audio).loadSounds({
       throw: url('throw.wav'),
       hit: url('hit.wav'),
       hurt: url('hurt.wav'),
@@ -89,7 +92,7 @@ async function load(game: Game) {
   /** UI pixels: the HUD is laid out for a 640x360 screen and scaled to the canvas. */
   const ui = game.height / 360
   const text = (value: string, options: TextOptions) =>
-    spawnText(game.world, font, value, { z: HUD, align: 'center', ...options, x: (options.x ?? 0) * ui, y: (options.y ?? 0) * ui, size: (options.size ?? 12) * ui })
+    spawnText(game, font, value, { z: HUD, align: 'center', ...options, x: (options.x ?? 0) * ui, y: (options.y ?? 0) * ui, size: (options.size ?? 12) * ui })
   /** A dark band behind text, in UI pixels: a Sprite without a texture is a solid rectangle. */
   const panel = (y: number, h: number) =>
     game.world.spawn([Position, { x: game.width / 2, y: (y + h / 2) * ui, z: PANELS }], [Sprite, { w: game.width, h: h * ui, tint: 0x0b0a0c, alpha: 0.6 }])

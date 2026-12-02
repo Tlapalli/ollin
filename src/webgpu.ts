@@ -1,5 +1,5 @@
 import type { Plugin } from './core'
-import { createRenderer, FLOATS_PER_PARTICLE, type Backend, type Clip, type LayerState, type RendererOptions, type SpriteData, type Texture } from './render'
+import { clearColor, createRenderer, FLOATS_PER_PARTICLE, type Backend, type Clip, type LayerState, type RendererOptions, type SpriteData, type Texture } from './render'
 import { webgl2 } from './webgl2'
 
 // GPUBufferUsage / GPUTextureUsage flags from the spec; TypeScript's DOM lib has the WebGPU types but not these globals.
@@ -47,6 +47,9 @@ struct Fragment {
   @location(4) @interpolate(flat) params: vec4f,
   @location(5) @interpolate(flat) size: vec4f,
   @location(6) @interpolate(flat) mode: u32,
+  // Circle sprites: the quad corner (0..1) and 1 to cut the ellipse in fs.
+  @location(7) corner: vec2f,
+  @location(8) @interpolate(flat) round: u32,
 }
 
 // Sprites arrive as entity ids; everything else is read from the component arrays.
@@ -98,7 +101,10 @@ struct Fragment {
   if (B(0u, e) != 0u) { at01.x = 1.0 - at01.x; }
   if (B(1u, e) != 0u) { at01.y = 1.0 - at01.y; }
   let tint = U(1u, e);
-  let local = (at01 - 0.5) * size;
+  out.corner = corner;
+  out.round = B(8u, e);
+  let anchor = select(vec2f(0.5), vec2f(F(19u, e), F(20u, e)), B(7u, e) == 1u);
+  let local = (at01 - anchor) * size;
   let c = cos(angle);
   let n = sin(angle);
   let world = position.xy + vec2f(local.x * c - local.y * n, local.x * n + local.y * c);
@@ -151,21 +157,29 @@ fn slice(p: f32, size: f32, source: f32, a: f32, b: f32) -> f32 {
   } else if (f.mode == 2u) {
     uv = f.rect.xy + vec2f(slice(f.local.x, f.size.x, f.size.z, f.params.x, f.params.y), slice(f.local.y, f.size.y, f.size.w, f.params.z, f.params.w)) / f.size.zw * f.rect.zw;
   }
-  return textureSample(tex, samp, uv) * vec4f(f.tint.rgb, 1.0) * f.tint.a;
+  var color = textureSample(tex, samp, uv) * vec4f(f.tint.rgb, 1.0) * f.tint.a;
+  // Circle: fade out past the ellipse that fits the quad, over about one screen pixel.
+  let d = length(f.corner * 2.0 - 1.0);
+  let aa = max(fwidth(d), 1e-4);
+  if (f.round == 1u) {
+    color *= clamp((1.0 - d) / aa + 0.5, 0.0, 1.0);
+  }
+  return color;
 }`
 
 /**
  * Sprite renderer on WebGPU, with the same API and output as `webgl2()`. Falls back to WebGL2 where WebGPU is not
  * available; `renderer.backend` tells which one runs.
+ * @experimental Browser WebGPU support is still young; `webgl2()` is the default for games.
  */
 export const webgpu =
   (options: RendererOptions = {}): Plugin =>
   async (game) => {
     const adapter = await navigator.gpu?.requestAdapter()
     if (!adapter) return webgl2(options)(game)
-    const background = options.background ?? [0.1, 0.1, 0.1, 1]
+    const background = clearColor(options.background)
     const device = await adapter.requestDevice()
-    const renderer = createRenderer(game, webgpuBackend(game.canvas, device, background))
+    const renderer = createRenderer(game, webgpuBackend(game.canvas, device, background), options)
     // Driver resets and GPU switches lose the device. An adapter makes one device only, so ask for a new adapter, then
     // a new backend uploads every texture again.
     const watch = (device: GPUDevice) =>
@@ -188,9 +202,9 @@ interface GpuTexture {
 // Component layers start at multiples of this many entities, so every layer (bytes included) is 256-byte aligned.
 const LAYER_ALIGN = 64
 // Layer counts per type, as in SpriteData.
-const FLOAT_LAYERS = 19
+const FLOAT_LAYERS = 21
 const UINT_LAYERS = 2
-const BYTE_LAYERS = 7
+const BYTE_LAYERS = 9
 
 function webgpuBackend(canvas: HTMLCanvasElement, device: GPUDevice, background: [number, number, number, number]): Backend<GpuTexture, GPUBuffer> {
   const context = canvas.getContext('webgpu') as GPUCanvasContext | null

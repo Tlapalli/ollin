@@ -1,7 +1,7 @@
 import { Camera, createCamera } from './camera'
-import { animation, hierarchy, Interpolate, NineSlice, Position, Rotation, Sprite, Tiling } from './components'
+import { Anchor, animation, Circle, contains, hierarchy, Interpolate, NineSlice, Position, Rotation, Sprite, Tiling } from './components'
 import { token, type Game } from './core'
-import { presence } from './ecs'
+import { presence, type Entity } from './ecs'
 import { parseAtlas, type AtlasTag } from './atlas'
 import { mat4, ortho } from './math'
 import { DEFAULT_CHARS, type Font } from './text'
@@ -15,7 +15,7 @@ export interface TextureOptions {
   margin?: number
   /** Pixels between cells (Tiled `spacing`). */
   spacing?: number
-  /** `nearest` keeps pixel art and tiles crisp. Default `linear`. */
+  /** `nearest` keeps pixel art and tiles crisp. Default `linear`, or `nearest` with the renderer's `pixelArt`. */
   filter?: 'linear' | 'nearest'
 }
 
@@ -36,7 +36,13 @@ export interface Renderer {
   /** Loads several textures in parallel: `const t = await loadTextures({ box: boxUrl })` gives a typed `t.box`. */
   loadTextures<const M extends Record<string, TextureSource>>(manifest: M): Promise<{ [K in keyof M]: number }>
   /**
-   * z layers drawn in order of each sprite's bottom edge (`y + h / 2`) instead of batched by texture, so
+   * Makes a texture by drawing on a `width` x `height` Canvas 2D: polygons, gradients, rounded panels, anything the
+   * canvas API draws. It is drawn once; spawn sprites with the returned id as often as you like.
+   * `renderer.createTexture(64, 64, (ctx) => { ctx.fillStyle = '#fff'; ctx.beginPath(); ... ctx.fill() })`
+   */
+  createTexture(width: number, height: number, draw: (ctx: CanvasRenderingContext2D) => void, options?: TextureOptions): number
+  /**
+   * z layers drawn in order of each sprite's bottom edge (`y + h / 2`, or wherever `Anchor` puts it) instead of batched by texture, so
    * things lower on screen cover things behind them (2.5D, isometric). Ties keep spawn order.
    * `renderer.ySort.add(1)`. Sprites in a sorted layer that share one texture still draw in a single call.
    */
@@ -147,9 +153,14 @@ export interface FontOptions {
 
 /** Options for the `webgl2()` and `webgpu()` renderer plugins. */
 export interface RendererOptions {
-  /** Clear color, RGBA from 0 to 1. */
-  background?: [number, number, number, number]
+  /** Clear color as 0xRRGGBB, like every other color in the API. Default 0x1a1a1a. */
+  background?: number
+  /** Pixel art: textures, atlases and fonts load with `filter: 'nearest'` unless their options say otherwise. */
+  pixelArt?: boolean
 }
+
+/** `background` as RGBA floats for the backends. */
+export const clearColor = (c = 0x1a1a1a): [number, number, number, number] => [((c >> 16) & 255) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255, 1]
 
 /** Resource key for the `Renderer` registered by `webgl2()` or `webgpu()`. */
 export const Renderer = token<Renderer>('Renderer')
@@ -210,9 +221,9 @@ const POOL_SIZE = 8192
  * Interpolate fields when `blend < 0`, Tiling and NineSlice fields while no entity has them (their presence bytes are
  * always uploaded, so the shader never reads a stale layer).
  * floats: Position x, y, z, Sprite w, h, Rotation angle, Sprite alpha, Interpolate x, y, angle, Tiling w, h, x, y,
- * NineSlice left, right, top, bottom, scale.
+ * NineSlice left, right, top, bottom, scale, Anchor x, y.
  * uints: Sprite frame, tint. bytes: Sprite flipX, flipY, has Rotation, Interpolate ready, has Interpolate,
- * has Tiling, has NineSlice.
+ * has Tiling, has NineSlice, has Anchor, has Circle.
  */
 export interface SpriteData {
   count: number
@@ -326,7 +337,8 @@ function collect(all: readonly number[], z: Float32Array, texture: Uint32Array, 
  * Registers the `Renderer` and `Camera` resources and the render system on top of a backend. Returns `restore`,
  * which the backend plugin calls with a fresh backend after the GPU context or device was lost and came back.
  */
-export function createRenderer(game: Game, backend: Backend): { restore(next: Backend): void } {
+export function createRenderer(game: Game, backend: Backend, options: RendererOptions = {}): { restore(next: Backend): void } {
+  const defaultFilter = options.pixelArt ? 'nearest' : 'linear'
   const viewProj = mat4()
   const screenProj = mat4()
   const textures: Texture[] = []
@@ -403,7 +415,7 @@ export function createRenderer(game: Game, backend: Backend): { restore(next: Ba
     const img = new Image()
     img.src = url
     await img.decode()
-    return createTexture(img, options)
+    return addTexture(img, options)
   }
 
   // Atlas frame table, shared by every atlas (see Backend.frames).
@@ -434,7 +446,7 @@ export function createRenderer(game: Game, backend: Backend): { restore(next: Ba
       frameTexels += 2
     }
     backend.frames(frameTable.subarray(0, frameTexels * 4))
-    const texture = createTexture(img, { filter: options.filter }, base)
+    const texture = addTexture(img, { filter: options.filter }, base)
     const frames = Object.fromEntries(data.frames.map((f, i) => [f.name, i]))
     return {
       texture,
@@ -448,13 +460,14 @@ export function createRenderer(game: Game, backend: Backend): { restore(next: Ba
     }
   }
 
-  const createTexture = (img: HTMLImageElement | HTMLCanvasElement, options: TextureOptions, frames = -1) => {
+  const addTexture = (img: HTMLImageElement | HTMLCanvasElement, options: TextureOptions, frames = -1) => {
     const { width, height } = img
     const { frameWidth = width, frameHeight = height, margin = 0, spacing = 0 } = options
-    sources.push([img, options.filter ?? 'linear'])
+    const filter = options.filter ?? defaultFilter
+    sources.push([img, filter])
     return (
       textures.push({
-        handle: backend.createTexture(img, options.filter ?? 'linear'),
+        handle: backend.createTexture(img, filter),
         width,
         height,
         columns: Math.max(1, Math.floor((width - 2 * margin + spacing) / (frameWidth + spacing))),
@@ -474,7 +487,7 @@ export function createRenderer(game: Game, backend: Backend): { restore(next: Ba
   white.width = white.height = 1
   const ctx = white.getContext?.('2d')
   if (ctx) (ctx.fillStyle = '#fff'), ctx.fillRect(0, 0, 1, 1)
-  createTexture(white, {})
+  addTexture(white, {})
 
   const fonts = new Map<string, Promise<Font>>()
   const renderFont = async ({ family = 'monospace', size = 32, weight = 'normal', filter, chars: extra = '' }: FontOptions): Promise<Font> => {
@@ -501,7 +514,7 @@ export function createRenderer(game: Game, backend: Backend): { restore(next: Ba
     ctx.fillStyle = '#fff'
     ctx.textBaseline = 'top'
     chars.forEach((c, i) => ctx.fillText(c, (i % 16) * cellWidth + originX, Math.floor(i / 16) * cellHeight + originY))
-    const texture = createTexture(canvas, { frameWidth: cellWidth, frameHeight: cellHeight, filter })
+    const texture = addTexture(canvas, { frameWidth: cellWidth, frameHeight: cellHeight, filter })
     return { texture, size, cellWidth, cellHeight, originX, originY, lineHeight: Math.ceil(size * 1.2), glyphs: new Map(chars.map((c, i) => [c, i])), advances }
   }
 
@@ -510,6 +523,13 @@ export function createRenderer(game: Game, backend: Backend): { restore(next: Ba
     backend: backend.name,
     loadTexture,
     loadAtlas,
+    createTexture(width, height, draw, options = {}) {
+      const canvas = document.createElement('canvas')
+      canvas.width = width
+      canvas.height = height
+      draw(canvas.getContext('2d')!)
+      return addTexture(canvas, options)
+    },
     async loadTextures(manifest) {
       const entries = Object.entries(manifest as Record<string, TextureSource>)
       const ids = await Promise.all(entries.map(([, source]) => (typeof source === 'string' ? loadTexture(source) : loadTexture(...source))))
@@ -557,6 +577,8 @@ export function createRenderer(game: Game, backend: Backend): { restore(next: Ba
   world.query(Rotation) // registers Rotation, so its arrays exist for the upload even if no entity has used it yet
   const tiled = world.query(Tiling)
   const sliced = world.query(NineSlice)
+  const anchored = world.query(Anchor)
+  world.query(Circle) // registers it, so its presence bytes exist for the upload
   game.system(() => {
     const { x, y, angle: a, ready } = Interpolate
     for (const e of interpolated.entities) {
@@ -598,6 +620,10 @@ export function createRenderer(game: Game, backend: Backend): { restore(next: Ba
   const drawSorted = (layer: SortedLayer) => {
     const { y } = Position
     const { h, texture } = Sprite
+    // Without any Anchor the key is the plain center + h/2, so the common case reads no extra arrays.
+    const anchoring = anchored.entities.length > 0
+    const hasAnchor = presence(Anchor)
+    const anchorY = Anchor.y
     const n = layer.count
     frame++
     for (let i = 0; i < n; i++) {
@@ -633,7 +659,7 @@ export function createRenderer(game: Game, backend: Backend): { restore(next: Ba
     let max = -Infinity
     for (let i = 0; i < n; i++) {
       const e = items[i]
-      const q = Math.round((y[e] + h[e] / 2) * 16)
+      const q = Math.round((y[e] + (anchoring && hasAnchor[e] ? h[e] * (1 - anchorY[e]) : h[e] / 2)) * 16)
       keysOut[i] = q // stored mod 2^32, so negatives wrap...
       if (q < min) min = q
       if (q > max) max = q
@@ -696,12 +722,14 @@ export function createRenderer(game: Game, backend: Backend): { restore(next: Ba
     const { x: vx, y: vy, scale } = game.viewport
     camera.width = width
     camera.height = height
+    camera.update(dt, game)
     camera.viewProj(viewProj)
     ortho(screenProj, 0, width, height, 0, -1000, 1000)
     backend.begin(game.canvas.width, game.canvas.height, viewProj, screenProj, time, { x: vx, y: vy, w: Math.round(width * scale), h: Math.round(height * scale) })
     const smooth = interpolated.entities.length > 0
     const tiling = tiled.entities.length > 0
     const slicing = sliced.entities.length > 0
+    const anchoring = anchored.entities.length > 0
     backend.sprites({
       count: top,
       blend: smooth ? game.fixedAlpha : -1,
@@ -710,9 +738,13 @@ export function createRenderer(game: Game, backend: Backend): { restore(next: Ba
         ...(smooth ? [Interpolate.x, Interpolate.y, Interpolate.angle] : [null, null, null]),
         ...(tiling ? [Tiling.w, Tiling.h, Tiling.x, Tiling.y] : [null, null, null, null]),
         ...(slicing ? [NineSlice.left, NineSlice.right, NineSlice.top, NineSlice.bottom, NineSlice.scale] : [null, null, null, null, null]),
+        ...(anchoring ? [Anchor.x, Anchor.y] : [null, null]),
       ],
       uints: [Sprite.frame, Sprite.tint],
-      bytes: [Sprite.flipX, Sprite.flipY, presence(Rotation), smooth ? Interpolate.ready : null, smooth ? presence(Interpolate) : null, presence(Tiling), presence(NineSlice)],
+      bytes: [
+        Sprite.flipX, Sprite.flipY, presence(Rotation), smooth ? Interpolate.ready : null, smooth ? presence(Interpolate) : null,
+        presence(Tiling), presence(NineSlice), presence(Anchor), presence(Circle),
+      ],
     })
     const live = [...pools.values()].filter((p) => p.until > time)
     for (const zKey of [...new Set([...layers.keys(), ...sortedLayers.keys(), ...live.map((p) => p.z)])].sort((a, b) => a - b)) {
@@ -752,4 +784,27 @@ export function createRenderer(game: Game, backend: Backend): { restore(next: Ba
       pools.clear() // particles alive at the loss are gone; new bursts make new pools
     },
   }
+}
+
+/**
+ * The topmost sprite under a point in screen pixels (`Input.pointer` uses them), or -1: buttons, clicking units,
+ * dragging things. Sprites on `renderer.screen` layers are hit in screen pixels, the rest through the camera. Hits the
+ * sprite's box (placed by `Anchor`) or a `Circle`'s ellipse, ignoring rotation; transparent pixels count.
+ * `const e = entityAt(game, input.pointer.x, input.pointer.y)`
+ */
+export function entityAt(game: Game, x: number, y: number): Entity {
+  const world = game.get(Camera).toWorld(x, y)
+  return pick(game.world.query(Position, Sprite).entities, x, y, world, game.get(Renderer).screen)
+}
+
+/** @internal The topmost of `entities` under a point: screen layers at (sx, sy), the rest at `world`. Higher z wins, then the later one. */
+export function pick(entities: readonly Entity[], sx: number, sy: number, world: { x: number; y: number }, screen: ReadonlySet<number>): Entity {
+  const { z } = Position
+  let best = -1
+  // ponytail: linear scan over every sprite per call, fine for clicks; add a spatial grid for per-frame hover over 10k+
+  for (const e of entities) {
+    const at = screen.has(z[e])
+    if ((best < 0 || z[e] >= z[best]) && contains(e, at ? sx : world.x, at ? sy : world.y)) best = e
+  }
+  return best
 }

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { Game } from './core'
 import { createCamera } from './camera'
 import { Position, Sprite } from './components'
 import { World } from './ecs'
@@ -27,7 +28,7 @@ const map: TiledMap = {
 describe('spawnTilemap', () => {
   it('spawns tiles centered in their cells with frames per tileset and z per layer', () => {
     const world = new World()
-    const result = spawnTilemap(world, map, [
+    const result = spawnTilemap({ world } as Game, map, [
       { firstgid: 1, texture: 100 },
       { firstgid: 10, texture: 200 },
     ], { z: 5 })
@@ -57,12 +58,12 @@ describe('spawnTilemap', () => {
 
   it('spawns hidden layers without a Sprite and rejects unsupported maps', () => {
     const world = new World()
-    const [solid] = spawnTilemap(world, map, [{ firstgid: 1, texture: 0 }]).layers.solid
+    const [solid] = spawnTilemap({ world } as Game, map, [{ firstgid: 1, texture: 0 }]).layers.solid
     expect(world.has(solid, Position)).toBe(true)
     expect(world.has(solid, Sprite)).toBe(false)
     expect(Position.z[solid]).toBe(2)
-    expect(() => spawnTilemap(world, { ...map, orientation: 'hexagonal' }, [])).toThrow('orthogonal')
-    expect(() => spawnTilemap(world, { ...map, infinite: true }, [])).toThrow('infinite')
+    expect(() => spawnTilemap({ world } as Game, { ...map, orientation: 'hexagonal' }, [])).toThrow('orthogonal')
+    expect(() => spawnTilemap({ world } as Game, { ...map, infinite: true }, [])).toThrow('infinite')
   })
 })
 
@@ -82,7 +83,7 @@ describe('spawnTilemap (isometric)', () => {
         { type: 'objectgroup', name: 'things', objects: [{ id: 1, name: 'player', x: 32, y: 32, width: 0, height: 0 }] },
       ],
     }
-    const result = spawnTilemap(world, iso, [{ firstgid: 1, texture: 0, tileWidth: 64, tileHeight: 64 }])
+    const result = spawnTilemap({ world } as Game, iso, [{ firstgid: 1, texture: 0, tileWidth: 64, tileHeight: 64 }])
     const [a, b, c, d] = result.layers.ground
     // Cell (0,0) is the top diamond: top corner at (64, 0), bottom corner at (64, 32), so the block's center is 32 above that.
     expect([Position.x[a], Position.y[a], Sprite.w[a], Sprite.h[a]]).toEqual([64, 0, 64, 64])
@@ -115,5 +116,31 @@ describe('Camera', () => {
     camera.zoom = 2
     expect(camera.toWorld(400, 300)).toEqual({ x: 1000, y: 500 })
     expect(camera.toWorld(0, 0)).toEqual({ x: 800, y: 350 })
+  })
+})
+
+describe('moveAndCollide', () => {
+  // 5 x 5 cells of 16 px: a floor on the bottom row and a wall in column 3.
+  const walls: TiledMap = {
+    orientation: 'orthogonal', width: 5, height: 5, tilewidth: 16, tileheight: 16, tilesets: [],
+    layers: [{ type: 'tilelayer', name: 'walls', visible: false, width: 5, data: [
+      0, 0, 0, 1, 0,
+      0, 0, 0, 1, 0,
+      0, 0, 0, 1, 0,
+      0, 0, 0, 0, 0,
+      1, 1, 1, 1, 1,
+    ] }],
+  }
+
+  it('slides along walls, stops on the floor and never tunnels', () => {
+    const world = new World()
+    const map = spawnTilemap({ world } as Game, walls, [{ firstgid: 1, texture: 0 }])
+    const e = world.spawn([Position, { x: 20, y: 20 }], [Sprite, { w: 8, h: 8 }])
+    expect(map.moveAndCollide(e, 40, 0, 'walls')).toEqual({ x: true, y: false }) // the wall's face is x 48
+    expect(Position.x[e]).toBe(44)
+    expect(map.moveAndCollide(e, -4, 500, 'walls')).toEqual({ x: false, y: true }) // a huge fall lands on the floor (y 64)
+    expect([Position.x[e], Position.y[e]]).toEqual([40, 60])
+    expect(map.moveAndCollide(e, 30, 0, 'walls')).toEqual({ x: false, y: false }) // under the wall: row 3 is open
+    expect(() => map.moveAndCollide(e, 1, 0, 'nope')).toThrow('no tile layer')
   })
 })

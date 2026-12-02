@@ -1,7 +1,9 @@
 import { expect, it } from 'vitest'
-import { Interpolate, NineSlice, Position, Sprite, Tiling } from './components'
+import { Anchor, Interpolate, NineSlice, Position, Sprite, Tiling } from './components'
 import { createGame } from './core'
-import { createRenderer, FLOATS_PER_PARTICLE, Renderer, type Backend, type SpriteData } from './render'
+import { Camera } from './camera'
+import { Circle } from './components'
+import { createRenderer, entityAt, FLOATS_PER_PARTICLE, Renderer, type Backend, type SpriteData } from './render'
 
 // The render core is GPU-free: a fake backend records what it is asked to draw.
 class FakeImage {
@@ -145,7 +147,14 @@ it('uploads Tiling and NineSlice fields only while some entity has them, and the
   expect(last.bytes[5]![e]).toBe(1)
   game.world.add(e, NineSlice, { left: 4 })
   game.step(0)
-  expect(uploads.at(-1)!.floats.slice(14)).toEqual([NineSlice.left, NineSlice.right, NineSlice.top, NineSlice.bottom, NineSlice.scale])
+  expect(uploads.at(-1)!.floats.slice(14, 19)).toEqual([NineSlice.left, NineSlice.right, NineSlice.top, NineSlice.bottom, NineSlice.scale])
+  expect(uploads.at(-1)!.floats.slice(19)).toEqual([null, null]) // no Anchor yet
+  game.world.add(e, Anchor, { y: 1 })
+  game.step(0)
+  last = uploads.at(-1)!
+  expect(last.floats.slice(19)).toEqual([Anchor.x, Anchor.y])
+  expect(last.bytes[7]![e]).toBe(1)
+  expect(last.bytes[8]![e]).toBe(0) // not a Circle
 })
 
 it('uploads every texture again to a new backend when the GPU context comes back', async () => {
@@ -177,4 +186,62 @@ it('uploads every texture again to a new backend when the GPU context comes back
   game.step(0)
   expect(drawn).toEqual(['old', 'new'])
   expect(pools).toEqual(['old', 'new'])
+})
+
+it('y-sorts anchored sprites by their real bottom edge', async () => {
+  const { game, texture, sprites } = await setup()
+  game.get(Renderer).ySort.add(0)
+  // Same bottom edge (y 100) reached two ways: centered at 95 with h 10, and anchored at its bottom at 100.
+  game.world.spawn([Position, { x: 1, y: 100 }], [Sprite, { w: 10, h: 10, texture }], [Anchor, { y: 1 }])
+  game.world.spawn([Position, { x: 2, y: 96 }], [Sprite, { w: 10, h: 10, texture }]) // bottom 101: in front
+  game.step(0)
+  expect(sprites).toEqual([1, 2])
+})
+
+it('entityAt finds sprites through the camera, by anchored box or circle', async () => {
+  const { game, texture } = await setup()
+  const camera = game.get(Camera)
+  const box = game.world.spawn([Position, { x: 50, y: 50 }], [Sprite, { w: 20, h: 20, texture }], [Anchor, { x: 0, y: 0 }]) // covers 50..70
+  const disc = game.world.spawn([Position, { x: 20, y: 20, z: 1 }], [Sprite, { w: 20, h: 20, texture }], [Circle])
+  expect(entityAt(game, 65, 65)).toBe(box)
+  expect(entityAt(game, 45, 45)).toBe(-1)
+  expect(entityAt(game, 20, 20)).toBe(disc)
+  expect(entityAt(game, 11, 11)).toBe(-1) // inside the box, outside the circle
+  camera.x += 30 // the view moves right: screen point 35 is world 65
+  expect(entityAt(game, 35, 65)).toBe(box)
+})
+
+it('camera follows, stays in bounds and shakes', async () => {
+  const { game, texture } = await setup()
+  const camera = game.get(Camera) // 100 x 100 view, centered at (50, 50)
+  const hero = game.world.spawn([Position, { x: 300, y: 50 }], [Sprite, { w: 1, h: 1, texture }])
+  camera.follow(hero)
+  game.step(1 / 60)
+  expect(camera.x).toBe(300)
+  camera.follow(hero, { lerp: 0.5 })
+  Position.x[hero] = 400
+  game.step(1 / 60)
+  expect(camera.x).toBeCloseTo(350)
+  camera.follow(hero, { deadzone: { width: 40, height: 40 } })
+  Position.x[hero] = 360 // within 20 px of the center (350): the camera stays
+  game.step(1 / 60)
+  expect(camera.x).toBeCloseTo(350)
+  Position.x[hero] = 400
+  game.step(1 / 60)
+  expect(camera.x).toBeCloseTo(380) // just enough to put the hero on the deadzone's edge
+  camera.bounds = { x: 0, y: 0, width: 360, height: 100 }
+  game.step(1 / 60)
+  expect(camera.x).toBe(310) // the view's right edge stops at 360
+  game.world.despawn(hero)
+  camera.bounds = null
+  camera.x = 0
+  game.step(1 / 60)
+  expect(camera.x).toBe(0) // the target is gone, so following stopped
+  camera.shake(10, 1)
+  const view = new Float32Array(16)
+  const still = camera.viewProj(new Float32Array(16)).slice()
+  game.step(0.5)
+  expect([...camera.viewProj(view)]).not.toEqual([...still])
+  game.step(0.6) // the shake has faded out
+  expect([...camera.viewProj(view)]).toEqual([...still])
 })

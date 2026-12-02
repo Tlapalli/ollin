@@ -1,5 +1,8 @@
-import { Animation, Audio, Camera, drawnPosition, ease, Input, loadTilemap, mixColor, Position, Renderer, Rotation, Sprite, spawnText, tween, type Scene } from '../../src'
+import { Animation, Audio, Camera, ease, Input, loadTilemap, mixColor, Position, Renderer, Rotation, Sprite, spawnText, tween, type Scene, type TilemapAsset } from '../../src'
 import { BodyType, Collider, Physics, RigidBody, Shape } from '../../src/rapier'
+
+// The map loads once; each run of the level spawns it again (a restart clears the world).
+let tilemap: Promise<TilemapAsset> | undefined
 
 // The level is a scene: everything it spawns and every system it registers goes away when the scene changes
 // or restarts. Edit this file while `npm run dev` runs and the level restarts in place (see main.ts).
@@ -12,13 +15,13 @@ export const level: Scene = async (game) => {
 
   const renderer = game.get(Renderer)
   const [map, textures, sounds, font] = await Promise.all([
-    loadTilemap(game, new URL('./map.tmj', import.meta.url).href),
+    (tilemap ??= loadTilemap(game, new URL('./map.tmj', import.meta.url).href)).then((t) => t.spawn()),
     renderer.loadTextures({
       player: new URL('./player.png', import.meta.url).href,
       seed: [new URL('./seed.png', import.meta.url).href, { frameWidth: 24, frameHeight: 24 }],
       spark: new URL('./spark.png', import.meta.url).href,
     }),
-    sound.load({ jump: new URL('./jump.wav', import.meta.url).href }),
+    sound.loadSounds({ jump: new URL('./jump.wav', import.meta.url).href }),
     renderer.loadFont({ family: 'ui-monospace, monospace', size: 32, weight: 'bold', chars: '←→↑' }),
   ])
 
@@ -65,8 +68,8 @@ export const level: Scene = async (game) => {
   // HUD in screen pixels: z 100 is a screen layer, so it ignores the camera.
   const HUD = 100
   renderer.screen.add(HUD)
-  spawnText(world, font, '← → roll · ↑ or space jump · gamepad and touch too', { x: 16, y: 12, z: HUD, size: 14, tint: 0xf3e6c9, alpha: 0.8 })
-  const score = spawnText(world, font, '', { x: game.width - 16, y: 12, z: HUD, size: 20, tint: 0x1f9e9a, align: 'right' })
+  spawnText(game, font, '← → roll · ↑ or space jump · gamepad and touch too', { x: 16, y: 12, z: HUD, size: 14, tint: 0xf3e6c9, alpha: 0.8 })
+  const score = spawnText(game, font, '', { x: game.width - 16, y: 12, z: HUD, size: 20, tint: 0x1f9e9a, align: 'right' })
   const showScore = () => score.set(collected === total ? `all ${total} seeds!` : `seeds ${collected}/${total}`)
   showScore()
 
@@ -125,12 +128,8 @@ export const level: Scene = async (game) => {
     for (const e of score.entities) Sprite.tint[e] = tint
   })
 
-  // Camera: fit the map height, follow the player horizontally, stay inside the map.
-  game.system((dt) => {
-    camera.zoom = game.height / map.height
-    const half = camera.width / 2 / camera.zoom
-    const target = Math.min(Math.max(drawnPosition(game, player).x, half), map.width - half)
-    camera.x += (target - camera.x) * Math.min(1, dt * 6)
-    camera.y = map.height / 2
-  })
+  // Camera: fit the map height, trail the player, stay inside the map.
+  camera.bounds = { x: 0, y: 0, width: map.width, height: map.height }
+  camera.follow(player, { lerp: 0.1 })
+  game.system(() => (camera.zoom = game.height / map.height))
 }

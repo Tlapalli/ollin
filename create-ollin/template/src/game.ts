@@ -36,7 +36,7 @@ export const play: Scene = async (game) => {
   let missed = 0
   let over = false
   // Higher z draws on top: text on 1, everything else on the default 0.
-  const score = spawnText(world, font, '', { x: 6 * S, y: 4 * S, z: 1, size: 6 * S, tint: 0xf28c28 })
+  const score = spawnText(game, font, '', { x: 6 * S, y: 4 * S, z: 1, size: 6 * S, tint: 0xf28c28 })
   const showScore = () => score.set(`petals ${caught}   missed ${missed}/3`)
   showScore()
 
@@ -83,7 +83,7 @@ export const play: Scene = async (game) => {
         showScore()
         if (missed === 3) {
           over = true
-          spawnText(world, font, 'game over\npress space or tap', { x: width / 2, y: height / 3, z: 1, size: 8 * S, tint: 0xf3e6c9, align: 'center' })
+          spawnText(game, font, 'game over\npress space or tap', { x: width / 2, y: height / 3, z: 1, size: 8 * S, tint: 0xf3e6c9, align: 'center' })
         }
       }
     }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { Animation, animation, attach, hierarchy, hit, overlaps, Parent, Position, Rotation, Sprite } from './components'
+import { Anchor, Animation, animation, attach, hierarchy, hit, moveLine, overlaps, Parent, Position, Rotation, spawnLine, Sprite } from './components'
 import type { Game } from './core'
 import { defineComponent, u16, World } from './ecs'
 import { DEFAULT_CHARS, spawnText, type Font } from './text'
@@ -41,8 +41,8 @@ describe('hierarchy', () => {
     const hero = world.spawn([Position, { x: 100, y: 50, z: 2 }], [Rotation, { angle: Math.PI / 2 }])
     const hand = world.spawn([Position], [Rotation])
     const sword = world.spawn([Position])
-    attach(world, sword, hand, { x: 5 }) // the grandchild is attached first, so the query meets it before its parent
-    attach(world, hand, hero, { x: 10, z: 1, angle: 0.5 })
+    attach({ world } as Game, sword, hand, { x: 5 }) // the grandchild is attached first, so the query meets it before its parent
+    attach({ world } as Game, hand, hero, { x: 10, z: 1, angle: 0.5 })
     step(0)
     const round = (e: number) => [Position.x[e], Position.y[e], Position.z[e]].map((v) => Math.round(v * 1000) / 1000)
     expect(round(hand)).toEqual([100, 60, 3]) // (10, 0) turned 90 degrees is (0, 10)
@@ -58,8 +58,8 @@ describe('hierarchy', () => {
     const boss = world.spawn([Position])
     const bar = world.spawn([Position])
     const label = world.spawn([Position])
-    attach(world, bar, boss, { y: -20 })
-    attach(world, label, bar)
+    attach({ world } as Game, bar, boss, { y: -20 })
+    attach({ world } as Game, label, bar)
     world.despawn(boss)
     const recycled = world.spawn([Position]) // takes boss's id
     expect(recycled).toBe(boss)
@@ -75,7 +75,7 @@ describe('spawnText', () => {
 
   it('spawns one sprite per visible character, laid out by advance and line', () => {
     const world = new World()
-    const text = spawnText(world, font, 'Hi y\nA', { x: 100, y: 50, size: 20, tint: 0xb5302a })
+    const text = spawnText({ world } as Game, font, 'Hi y\nA', { x: 100, y: 50, size: 20, tint: 0xb5302a })
     expect(text.entities.length).toBe(4) // the space is skipped
     const [h, i, y, a] = text.entities
     expect([Sprite.frame[h], Sprite.frame[a], Sprite.texture[h], Sprite.tint[h]]).toEqual([40, 33, 7, 0xb5302a])
@@ -88,7 +88,7 @@ describe('spawnText', () => {
 
   it('replaces its sprites on set and centers lines with align', () => {
     const world = new World()
-    const text = spawnText(world, font, 'abc', { x: 0, align: 'center' })
+    const text = spawnText({ world } as Game, font, 'abc', { x: 0, align: 'center' })
     text.set('ab')
     expect(world.count).toBe(2)
     expect(Position.x[text.entities[0]]).toBe(-6 - 1 + 4) // half of 12 px to the left, glyph padding, half a cell
@@ -96,14 +96,14 @@ describe('spawnText', () => {
 
   it('maps accents and ñ (composed or not) to their glyphs, unknown characters to ?', () => {
     const world = new World()
-    const text = spawnText(world, font, 'ñá\u0065\u0301ā→')
+    const text = spawnText({ world } as Game, font, 'ñá\u0065\u0301ā→')
     expect(text.entities.map((e) => Sprite.frame[e])).toEqual(['ñ', 'á', 'é', 'ā', '?'].map((c) => glyphs.get(c)))
   })
 
   it('wraps at spaces to maxWidth, breaks words wider than a line, and keeps explicit newlines', () => {
     const world = new World()
     const lines = (value: string, maxWidth: number) => {
-      const text = spawnText(world, font, value, { maxWidth })
+      const text = spawnText({ world } as Game, font, value, { maxWidth })
       const rows = new Map<number, string>()
       for (const e of text.entities) rows.set(Position.y[e], (rows.get(Position.y[e]) ?? '') + [...glyphs.keys()][Sprite.frame[e]])
       return { rows: [...rows.values()], width: text.width }
@@ -117,7 +117,7 @@ describe('spawnText', () => {
 
   it('tints and fades the whole text, and keeps the style across set', () => {
     const world = new World()
-    const text = spawnText(world, font, 'ab', { tint: 0x112233 })
+    const text = spawnText({ world } as Game, font, 'ab', { tint: 0x112233 })
     text.alpha = 0.5
     text.tint = 0xf28c28
     text.set('abc')
@@ -135,4 +135,26 @@ it('overlaps and hit test sprite boxes, with an inset for forgiving hits', () =>
   expect(overlaps(a, c)).toBe(false)
   expect(hit(a, [a, c, b])).toBe(b)
   expect(hit(a, [c])).toBe(-1)
+})
+
+describe('anchors and lines', () => {
+  it('overlaps uses the anchored box', () => {
+    const world = new World()
+    const a = world.spawn([Position, { x: 0, y: 0 }], [Sprite, { w: 10, h: 10 }], [Anchor, { x: 0, y: 0 }]) // 0..10
+    const b = world.spawn([Position, { x: 14, y: 5 }], [Sprite, { w: 10, h: 10 }]) // 9..19
+    expect(overlaps(a, b)).toBe(true)
+    expect(overlaps(a, b, 1)).toBe(false)
+    Anchor.x[a] = 1 // now -10..0
+    expect(overlaps(a, b)).toBe(false)
+  })
+
+  it('spawnLine stretches and turns a sprite between two points', () => {
+    const world = new World()
+    const e = spawnLine({ world } as Game, 0, 0, 30, 40, { width: 2 })
+    expect([Position.x[e], Position.y[e], Sprite.w[e], Sprite.h[e]]).toEqual([15, 20, 50, 2])
+    expect(Rotation.angle[e]).toBeCloseTo(Math.atan2(40, 30))
+    moveLine(e, 0, 0, 0, 10)
+    expect(Sprite.w[e]).toBe(10)
+    expect(Rotation.angle[e]).toBeCloseTo(Math.PI / 2)
+  })
 })

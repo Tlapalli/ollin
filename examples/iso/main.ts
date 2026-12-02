@@ -30,7 +30,7 @@ const walker = world.spawn(
 
 const HUD = 100
 renderer.screen.add(HUD)
-spawnText(world, font, '←↑→↓ or WASD to walk', { x: 16, y: 12, z: HUD, size: 16, tint: 0xf3e6c9 })
+spawnText(game, font, '←↑→↓ or WASD to walk', { x: 16, y: 12, z: HUD, size: 16, tint: 0xf3e6c9 })
 
 camera.zoom = Math.min(game.width / map.width, game.height / map.height) * 0.9
 camera.x = map.width / 2

@@ -17,12 +17,15 @@ export const Shape = { Box: 0, Ball: 1 } as const
  * a dynamic body's transform belongs to Rapier, which writes it back to `Position` (and `Rotation`, if present);
  * a kinematic body follows `Position`. Moving bodies get `Interpolate`, so they look smooth on any refresh rate.
  */
-export const RigidBody = defineComponent({ type: u8, created: u8 })
+export const RigidBody = defineComponent({ type: u8 })
 
 /** Collider in pixels: `w`/`h` for boxes, `w` is the diameter for balls. Zero means Rapier's default. */
 export const Collider = defineComponent({ shape: u8, w: f32, h: f32, density: f32, friction: f32, restitution: f32 })
 
-/** The Rapier world and helpers: `game.get(Physics)` after adding the `rapier()` plugin. */
+/**
+ * The Rapier world and helpers: `game.get(Physics)` after adding the `rapier()` plugin.
+ * @experimental `rapier`, `world` and `body` are Rapier's own API, so they change with Rapier's versions.
+ */
 export interface Physics {
   /** The Rapier module (`Ray`, `ColliderDesc`, ...), so games don't import their own copy. */
   rapier: typeof RAPIER
@@ -49,12 +52,15 @@ export interface RapierOptions {
  * Plugin that runs Rapier 2D physics for entities with `RigidBody` + `Collider`, stepping in the `physics` stage.
  * `createGame({ canvas, plugins: [webgl2(), rapier({ gravity: 25, scale: 32 })] })`
  */
-export const rapier = ({ gravity = 9.81, scale = 50 }: RapierOptions = {}): Plugin =>
+export const rapier = (options: RapierOptions = {}): Plugin =>
   async (game) => {
+    const { gravity = 9.81, scale = 50 } = options
     await RAPIER.init()
     const physics = new RAPIER.World({ x: 0, y: gravity })
     physics.timestep = game.fixedDt
     const bodies = new Map<Entity, RAPIER.RigidBody>()
+    // Each body's entity generation: a despawned entity's recycled id must not keep the old body.
+    const generations = new Map<Entity, number>()
     const pending = game.world.query(Position, RigidBody, Collider)
 
     const create = (e: Entity) => {
@@ -73,22 +79,23 @@ export const rapier = ({ gravity = 9.81, scale = 50 }: RapierOptions = {}): Plug
       if (Collider.restitution[e]) collider.setRestitution(Collider.restitution[e])
       physics.createCollider(collider, body)
 
-      RigidBody.created[e] = 1
       bodies.set(e, body)
+      generations.set(e, game.world.generation(e))
       if (type !== BodyType.Fixed && !game.world.has(e, Interpolate)) game.world.add(e, Interpolate)
     }
 
     const destroy = (e: Entity) => {
       physics.removeRigidBody(bodies.get(e)!)
       bodies.delete(e)
+      generations.delete(e)
     }
 
     game.set(Physics, { rapier: RAPIER, world: physics, body: (e) => bodies.get(e), scale })
 
     game.system(() => {
-      // Despawned entities (or a removed RigidBody) leave a body behind; a recycled id comes back with created = 0.
-      for (const e of bodies.keys()) if (!game.world.has(e, RigidBody) || !RigidBody.created[e]) destroy(e)
-      for (const e of pending.entities) if (!RigidBody.created[e]) create(e)
+      // Despawned entities (or a removed RigidBody) leave a body behind; a recycled id comes back with a new generation.
+      for (const e of bodies.keys()) if (!game.world.has(e, RigidBody) || game.world.generation(e) !== generations.get(e)) destroy(e)
+      for (const e of pending.entities) if (!bodies.has(e)) create(e)
 
       const { x, y } = Position
       const { angle } = Rotation

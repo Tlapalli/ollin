@@ -7,17 +7,43 @@ export interface PlayOptions {
   loop?: boolean
   /** Playback rate; also shifts pitch. */
   rate?: number
+  /** Stereo position from -1 (left) to 1 (right). Default 0, the center. */
+  pan?: number
+  /** Plays on the music channel (`audio.musicVolume`) instead of the sound channel (`audio.soundVolume`). */
+  music?: boolean
 }
 
-/** Web Audio playback: `game.get(Audio)` after adding the `audio()` plugin. */
+/** Options for `audio.playMusic`. */
+export interface MusicOptions {
+  /** Gain multiplier, 1 = as recorded. */
+  volume?: number
+  /** Default true. */
+  loop?: boolean
+}
+
+/**
+ * Web Audio playback: `game.get(Audio)` after adding the `audio()` plugin. Two channels, sounds and music, each with
+ * its own volume under the master `volume`, so a settings menu can turn the music down and keep the effects.
+ */
 export interface Audio {
   context: AudioContext
   /** Master volume, 0–1. */
   volume: number
-  /** Loads and decodes sounds in parallel: `const s = await audio.load({ jump: jumpUrl })` gives a typed `s.jump`. Cached by URL. */
-  load<const M extends Record<string, string>>(manifest: M): Promise<{ [K in keyof M]: AudioBuffer }>
-  /** Plays a sound and returns a function that stops it. */
+  /** Volume of the music channel, 0–1: `playMusic`, and `play` with `music: true`. */
+  musicVolume: number
+  /** Volume of the sound channel, 0–1: every other `play`. */
+  soundVolume: number
+  /** Loads and decodes one sound. Cached by URL. */
+  loadSound(url: string): Promise<AudioBuffer>
+  /** Loads and decodes sounds in parallel: `const s = await audio.loadSounds({ jump: jumpUrl })` gives a typed `s.jump`. */
+  loadSounds<const M extends Record<string, string>>(manifest: M): Promise<{ [K in keyof M]: AudioBuffer }>
+  /** Plays a loaded sound and returns a function that stops it. */
   play(sound: AudioBuffer, options?: PlayOptions): () => void
+  /**
+   * Streams a long track (music, ambience) from a URL on the music channel, without decoding all of it into memory
+   * first, and returns a function that stops it. Loops by default.
+   */
+  playMusic(url: string, options?: MusicOptions): () => void
 }
 
 /** Resource key for the `Audio` registered by `audio()`. */
@@ -31,16 +57,23 @@ export const audio = (): Plugin => (game) => {
   const context = new AudioContext()
   const master = context.createGain()
   master.connect(context.destination)
+  const sounds = context.createGain()
+  const music = context.createGain()
+  sounds.connect(master)
+  music.connect(master)
   const cache = new Map<string, Promise<AudioBuffer>>()
-  const decode = (url: string) => {
+  const loadSound = (url: string) => {
     let sound = cache.get(url)
     if (!sound) cache.set(url, (sound = fetch(url).then((r) => r.arrayBuffer()).then((data) => context.decodeAudioData(data))))
     sound.catch(() => cache.delete(url)) // a failed load can be retried
     return sound
   }
+  /** Streamed tracks, paused with the page. */
+  const tracks = new Set<HTMLAudioElement>()
 
   // Browsers keep the context suspended until the first user gesture.
   const unlock = () => {
+    for (const t of tracks) if (t.paused && !document.hidden) void t.play().catch(() => {})
     if (context.state !== 'suspended') return
     void context.resume()
   }
@@ -51,9 +84,11 @@ export const audio = (): Plugin => (game) => {
     if (document.hidden && context.state === 'running') {
       muted = true
       void context.suspend()
+      for (const t of tracks) t.pause()
     } else if (!document.hidden && muted) {
       muted = false
       void context.resume()
+      for (const t of tracks) void t.play()
     }
   })
 
@@ -65,21 +100,57 @@ export const audio = (): Plugin => (game) => {
     set volume(value) {
       master.gain.value = value
     },
-    async load(manifest) {
-      const entries = Object.entries(manifest)
-      const sounds = await Promise.all(entries.map(([, url]) => decode(url)))
-      return Object.fromEntries(entries.map(([key], i) => [key, sounds[i]])) as never
+    get musicVolume() {
+      return music.gain.value
     },
-    play(sound, { volume = 1, loop = false, rate = 1 } = {}) {
+    set musicVolume(value) {
+      music.gain.value = value
+    },
+    get soundVolume() {
+      return sounds.gain.value
+    },
+    set soundVolume(value) {
+      sounds.gain.value = value
+    },
+    loadSound,
+    async loadSounds(manifest) {
+      const entries = Object.entries(manifest)
+      const buffers = await Promise.all(entries.map(([, url]) => loadSound(url)))
+      return Object.fromEntries(entries.map(([key], i) => [key, buffers[i]])) as never
+    },
+    play(sound, { volume = 1, loop = false, rate = 1, pan = 0, music: onMusic = false } = {}) {
       const source = context.createBufferSource()
       source.buffer = sound
       source.loop = loop
       source.playbackRate.value = rate
-      const gain = context.createGain()
-      gain.gain.value = volume
-      source.connect(gain).connect(master)
+      const level = context.createGain()
+      level.gain.value = volume
+      let out: AudioNode = source.connect(level)
+      if (pan) {
+        const panner = context.createStereoPanner()
+        panner.pan.value = Math.max(-1, Math.min(1, pan))
+        out = out.connect(panner)
+      }
+      out.connect(onMusic ? music : sounds)
       source.start()
       return () => source.stop()
+    },
+    playMusic(url, { volume = 1, loop = true } = {}) {
+      const track = document.createElement('audio')
+      track.src = url
+      track.crossOrigin = 'anonymous'
+      track.loop = loop
+      const level = context.createGain()
+      level.gain.value = volume
+      context.createMediaElementSource(track).connect(level).connect(music)
+      tracks.add(track)
+      track.addEventListener('ended', () => tracks.delete(track))
+      // Before the first gesture the browser blocks it; `unlock` starts it then.
+      if (!document.hidden) void track.play().catch(() => {})
+      return () => {
+        track.pause()
+        tracks.delete(track)
+      }
     },
   })
 }
