@@ -39,7 +39,7 @@ const setup = async () => {
     writeParticles: (_pool, first, data) => void writes.push([first, data.length / FLOATS_PER_PARTICLE]),
     drawParticles: (_pool, count) => void particleDraws.push(count),
   }
-  const game = await createGame({ canvas: { width: 100, height: 100 } as HTMLCanvasElement, fixedDt: 0.1, plugins: [(g) => createRenderer(g, backend)] })
+  const game = await createGame({ canvas: { width: 100, height: 100 } as HTMLCanvasElement, fixedDt: 0.1, plugins: [(g) => void createRenderer(g, backend)] })
   const texture = await game.get(Renderer).loadTexture('a.png', { frameWidth: 16, frameHeight: 16 })
   return { game, texture, sprites, writes, particleDraws, uploads }
 }
@@ -146,4 +146,35 @@ it('uploads Tiling and NineSlice fields only while some entity has them, and the
   game.world.add(e, NineSlice, { left: 4 })
   game.step(0)
   expect(uploads.at(-1)!.floats.slice(14)).toEqual([NineSlice.left, NineSlice.right, NineSlice.top, NineSlice.bottom, NineSlice.scale])
+})
+
+it('uploads every texture again to a new backend when the GPU context comes back', async () => {
+  const drawn: unknown[] = []
+  const pools: unknown[] = []
+  const backend = (name: string): Backend => ({
+    name: 'webgl2',
+    createTexture: () => name,
+    begin() {},
+    end() {},
+    frames() {},
+    layer() {},
+    sprites() {},
+    draw: (_ids, _count, texture) => void drawn.push(texture.handle),
+    createParticles: () => name,
+    writeParticles() {},
+    drawParticles: (pool) => void pools.push(pool),
+  })
+  let restore!: (next: Backend) => void
+  const plugin = (g: Parameters<typeof createRenderer>[0]) => void ({ restore } = createRenderer(g, backend('old')))
+  const game = await createGame({ canvas: { width: 100, height: 100 } as HTMLCanvasElement, plugins: [plugin] })
+  const renderer = game.get(Renderer)
+  const texture = await renderer.loadTexture('a.png')
+  game.world.spawn([Position], [Sprite, { w: 1, h: 1, texture }])
+  renderer.burst({ x: 0, y: 0, texture })
+  game.step(0)
+  restore(backend('new'))
+  renderer.burst({ x: 0, y: 0, texture })
+  game.step(0)
+  expect(drawn).toEqual(['old', 'new'])
+  expect(pools).toEqual(['old', 'new'])
 })

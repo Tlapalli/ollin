@@ -319,11 +319,17 @@ function collect(all: readonly number[], z: Float32Array, texture: Uint32Array, 
   return top
 }
 
-/** Registers the `Renderer` and `Camera` resources and the render system on top of a backend. */
-export function createRenderer(game: Game, backend: Backend) {
+/**
+ * Registers the `Renderer` and `Camera` resources and the render system on top of a backend. Returns `restore`,
+ * which the backend plugin calls with a fresh backend after the GPU context or device was lost and came back.
+ */
+export function createRenderer(game: Game, backend: Backend): { restore(next: Backend): void } {
   const viewProj = mat4()
   const screenProj = mat4()
   const textures: Texture[] = []
+  // What each texture was made from, to upload it again after a lost context.
+  // ponytail: keeps every source image alive; drop and re-decode by URL if texture memory gets tight
+  const sources: [HTMLImageElement | HTMLCanvasElement, 'linear' | 'nearest'][] = []
   // z → texture → batch. Higher z draws on top; same z draws in texture id order, then spawn order.
   const layers = new Map<number, Map<number, Batch>>()
   const sortedLayers = new Map<number, SortedLayer>()
@@ -442,6 +448,7 @@ export function createRenderer(game: Game, backend: Backend) {
   const createTexture = (img: HTMLImageElement | HTMLCanvasElement, options: TextureOptions, frames = -1) => {
     const { width, height } = img
     const { frameWidth = width, frameHeight = height, margin = 0, spacing = 0 } = options
+    sources.push([img, options.filter ?? 'linear'])
     return (
       textures.push({
         handle: backend.createTexture(img, options.filter ?? 'linear'),
@@ -731,4 +738,13 @@ export function createRenderer(game: Game, backend: Backend) {
     }
     backend.end()
   }, 'render')
+
+  return {
+    restore(next) {
+      backend = next
+      sources.forEach(([img, filter], i) => (textures[i].handle = next.createTexture(img, filter)))
+      if (frameTexels) next.frames(frameTable.subarray(0, frameTexels * 4))
+      pools.clear() // particles alive at the loss are gone; new bursts make new pools
+    },
+  }
 }
