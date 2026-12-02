@@ -159,8 +159,14 @@ function compile(gl: WebGL2RenderingContext, type: number, src: string) {
 /** Sprite renderer on WebGL2, available in every current browser. */
 export const webgl2 =
   ({ background = [0.1, 0.1, 0.1, 1] }: RendererOptions = {}): Plugin =>
-  (game) =>
-    createRenderer(game, webgl2Backend(game.canvas, background))
+  (game) => {
+    const { canvas } = game
+    const renderer = createRenderer(game, webgl2Backend(canvas, background))
+    // Browsers drop the context under memory pressure, in backgrounded tabs on mobile and on GPU resets. preventDefault
+    // asks for it back; once restored, a new backend uploads every texture again.
+    canvas.addEventListener('webglcontextlost', (e) => e.preventDefault())
+    canvas.addEventListener('webglcontextrestored', () => renderer.restore(webgl2Backend(canvas, background)))
+  }
 
 interface ParticlePool {
   vao: WebGLVertexArrayObject

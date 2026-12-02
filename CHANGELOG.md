@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Games survive a lost GPU context: when the browser drops the WebGL2 context (memory pressure, backgrounded tabs on
+  mobile, GPU resets) or the WebGPU device is lost, the renderer gets it back and uploads every texture, font and
+  atlas again. Particles alive at that moment are dropped. `createRenderer` returns `restore(backend)` for custom
+  backends.
 - New example game: `examples/tenochtitlan`, a side-scrolling action platformer in four chapters from the arrival of the
   Spaniards (November 1519) to the night of 30 June 1520, seen from the Mexica side.
 - `fetchTilemap(game, url)` loads a Tiled map once without spawning it; `spawn()` it in each scene. `#map` in `.ollin`
