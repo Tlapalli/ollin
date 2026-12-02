@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (0.1.0-alpha.4)
+## 0.1.0-alpha.4
 
 The last round of API changes before beta: beta freezes the API as it stands after this release, and from then on it
 only grows. Every breaking change below has a one-line migration.
