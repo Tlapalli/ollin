@@ -1,8 +1,7 @@
-import { Camera } from './camera'
 import { Animation, Position, Rotation, Sprite } from './components'
 import type { Plugin } from './core'
 import type { Component, Entity, World } from './ecs'
-import { Renderer } from './render'
+import { entityAt, Renderer } from './render'
 
 /** Options for the `devtools()` plugin. */
 export interface DevtoolsOptions {
@@ -24,11 +23,11 @@ const REFRESH_MS = 250
  * console, for poking at entities while it runs.
  */
 export const devtools =
-  ({ key = 'Backquote', components = {}, open = true }: DevtoolsOptions = {}): Plugin =>
+  (options: DevtoolsOptions = {}): Plugin =>
   (game) => {
+    const { key = 'Backquote', components = {}, open = true } = options
     const { canvas, world } = game
     const renderer = game.get(Renderer)
-    const camera = game.get(Camera)
     Object.assign(globalThis, { ollin: { game } })
     const named = Object.entries({ Position, Rotation, Sprite, Animation, ...components })
 
@@ -44,11 +43,10 @@ export const devtools =
     })
 
     let selected = -1
-    const sprites = world.query(Position, Sprite)
     canvas.addEventListener('pointerdown', (e) => {
       if (panel.hidden) return
       const { x: sx, y: sy } = game.toScreen(e.clientX, e.clientY)
-      selected = pick(sprites.entities, sx, sy, camera.toWorld(sx, sy), renderer.screen)
+      selected = entityAt(game, sx, sy)
     })
 
     // Main-thread work = time inside game.step, which covers every stage and the WebGL calls.
@@ -78,18 +76,6 @@ export const devtools =
     }
   }
 
-/** The topmost sprite under a canvas point, or -1. Screen layers are hit in screen pixels, the rest in world space. */
-export function pick(entities: readonly Entity[], sx: number, sy: number, world: { x: number; y: number }, screen: ReadonlySet<number>) {
-  const { x, y, z } = Position
-  const { w, h } = Sprite
-  let best = -1
-  // ponytail: axis-aligned boxes, so rotated sprites are hit by their unrotated bounds
-  for (const e of entities) {
-    const [px, py] = screen.has(z[e]) ? [sx, sy] : [world.x, world.y]
-    if (Math.abs(px - x[e]) <= w[e] / 2 && Math.abs(py - y[e]) <= h[e] / 2 && (best < 0 || z[e] >= z[best])) best = e
-  }
-  return best
-}
 
 const inspect = (world: World, named: [string, Component][], e: Entity) => {
   if (e < 0) return 'click a sprite to inspect it'

@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { Position, Sprite } from './components'
-import { pick } from './devtools'
+import { pick } from './render'
 import { World } from './ecs'
 
 test('pick finds the topmost sprite under a point, in screen space for screen layers', () => {

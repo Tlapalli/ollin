@@ -60,10 +60,10 @@ async function load(game: Game) {
       heart: pixelArt('heart.png', 9),
       spark: url('spark.png'),
     }),
-    game.get(Audio).load({ petal: url('petal.wav'), hurt: url('hurt.wav'), portal: url('portal.wav'), start: url('start.wav') }),
+    game.get(Audio).loadSounds({ petal: url('petal.wav'), hurt: url('hurt.wav'), portal: url('portal.wav'), start: url('start.wav') }),
     renderer.loadFont({ family: 'ui-monospace, monospace', size: 48, weight: 'bold' }),
   ])
-  const text = (value: string, options: TextOptions) => spawnText(game.world, font, value, { z: TEXT, align: 'center', ...options })
+  const text = (value: string, options: TextOptions) => spawnText(game, font, value, { z: TEXT, align: 'center', ...options })
   return { textures, sounds, text }
 }
 

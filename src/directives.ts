@@ -116,7 +116,7 @@ export function compileDirectives(directives: Directive[], runtime = '@tlapalli/
   const imports = ['createGame', 'input', 'Renderer', game.renderer === 'webgpu' ? 'webgpu' : 'webgl2']
   if (has('sound')) imports.push('audio', 'Audio')
   if (game.devtools === true) imports.push('devtools')
-  if (has('map')) imports.push('fetchTilemap')
+  if (has('map')) imports.push('loadTilemap')
   out.push(`import { ${imports.join(', ')} } from ${JSON.stringify(runtime)}`)
   const url = (d: Directive, i: number) => (d.path.startsWith('/') ? JSON.stringify(d.path) : `url${i}`)
   assets.forEach((d, i) => {
@@ -127,8 +127,8 @@ export function compileDirectives(directives: Directive[], runtime = '@tlapalli/
   out.push(`const canvas = document.querySelector(${JSON.stringify(typeof game.canvas === 'string' ? game.canvas : 'canvas')})`)
   out.push(`if (!canvas) throw new Error('No canvas for the game: add <canvas> to the page or set #game(canvas: "#id")')`)
   const bg = game.background
-  const background = typeof bg === 'object' && 'color' in bg ? `{ background: [${[16, 8, 0].map((s) => +(((bg.color >> s) & 255) / 255).toFixed(4)).join(', ')}, 1] }` : ''
-  const plugins = [`${game.renderer === 'webgpu' ? 'webgpu' : 'webgl2'}(${background})`, 'input()']
+  const rendererOptions = [typeof bg === 'object' && 'color' in bg && `background: 0x${bg.color.toString(16).padStart(6, '0')}`, pixel && 'pixelArt: true'].filter(Boolean)
+  const plugins = [`${game.renderer === 'webgpu' ? 'webgpu' : 'webgl2'}(${rendererOptions.length ? `{ ${rendererOptions.join(', ')} }` : ''})`, 'input()']
   if (has('sound')) plugins.push('audio()') // only with sounds: an AudioContext warns until the first tap
   if (game.devtools === true) plugins.push('devtools()')
   const capacity = typeof game.capacity === 'number' ? `, capacity: ${game.capacity}` : ''
@@ -141,7 +141,7 @@ export function compileDirectives(directives: Directive[], runtime = '@tlapalli/
   out.push('const renderer = game.get(Renderer)')
   const loads = assets.map((d, i) => {
     const o = d.options
-    const filter = o.filter ?? (pixel ? 'nearest' : undefined)
+    const filter = o.filter // pixelArt is the renderer's default
     switch (d.kind) {
       case 'texture': {
         const frame = o.frame as { w: number; h: number } | undefined
@@ -152,11 +152,11 @@ export function compileDirectives(directives: Directive[], runtime = '@tlapalli/
         return `renderer.loadAtlas(${url(d, i)}, {${fields.join(',')}})`
       }
       case 'sound':
-        return `game.get(Audio).load({ sound: ${url(d, i)} }).then((s) => s.sound)`
+        return `game.get(Audio).loadSound(${url(d, i)})`
       case 'font':
         return `renderer.loadFont(${js({ family: o.family, size: o.size, weight: o.weight, chars: o.chars, filter })})`
       case 'map':
-        return `fetchTilemap(game, ${url(d, i)}${o.z === undefined ? '' : `, { z: ${o.z} }`})`
+        return `loadTilemap(game, ${url(d, i)}${o.z === undefined ? '' : `, { z: ${o.z} }`})`
     }
   })
   out.push(`const loaded = await Promise.all([${loads.join(', ')}])`)

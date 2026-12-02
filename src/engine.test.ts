@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createGame, token } from './core'
+import { createGame, token, withProgress } from './core'
 import { defineComponent, f32, u8, World } from './ecs'
 import { mat4, ortho } from './math'
 
@@ -206,4 +206,16 @@ it('a hidden tab resumes from where it left instead of jumping ahead', async () 
   game.stop()
   Reflect.deleteProperty(globalThis, 'document')
   expect(steps).toEqual([0, 0.016, 0, 0.016])
+})
+
+it('withProgress resolves like Promise.all and reports each finished task', async () => {
+  const seen: string[] = []
+  let finish!: (v: string) => void
+  const slow = new Promise<string>((r) => (finish = r))
+  const done = withProgress([slow, Promise.resolve(2), 3] as const, (n, total) => seen.push(`${n}/${total}`))
+  await Promise.resolve()
+  finish('a')
+  const result: readonly [string, number, number] = await done
+  expect(result).toEqual(['a', 2, 3])
+  expect(seen).toEqual(['0/3', '1/3', '2/3', '3/3'])
 })

@@ -1,6 +1,6 @@
-import { Position, Sprite } from './components'
+import { anchorX, anchorY, Position, Sprite } from './components'
 import type { Game } from './core'
-import type { Entity, World } from './ecs'
+import type { Entity } from './ecs'
 import { Renderer } from './render'
 
 /** The subset of the Tiled JSON map format (.tmj) that Ollin reads. */
@@ -85,6 +85,14 @@ export interface Tilemap {
   cellAt(x: number, y: number): { col: number; row: number }
   /** The world point at the center of a cell (of its diamond on isometric maps): where things standing on it sit. */
   cellCenter(col: number, row: number): { x: number; y: number }
+  /**
+   * Moves `e` by (`dx`, `dy`) and stops it against the tiles of `layer`, one axis at a time so it slides along
+   * walls, in steps no longer than a tile so fast movers never pass through. Its box is its `Sprite` box, placed by
+   * `Anchor`. Returns which axes were blocked: `const hit = map.moveAndCollide(player, vx * dt, vy * dt, 'walls')`,
+   * then `if (hit.y) vy = 0`, and the player stands on ground when that happened while falling. A hidden layer works
+   * as an invisible collision layer. Orthogonal maps only.
+   */
+  moveAndCollide(e: Entity, dx: number, dy: number, layer: string): { x: boolean; y: boolean }
 }
 
 /** A tileset already loaded as a texture: gids from `firstgid` map to frames 0, 1, 2... */
@@ -109,7 +117,8 @@ const FLIP_Y = 0x40000000
  * positions are converted to screen pixels.
  */
 // ponytail: one entity per tile; switch to chunked static meshes if maps reach hundreds of thousands of tiles
-export function spawnTilemap(world: World, map: TiledMap, tilesets: LoadedTileset[], options: { z?: number } = {}): Tilemap {
+export function spawnTilemap(game: Game, map: TiledMap, tilesets: LoadedTileset[], options: { z?: number } = {}): Tilemap {
+  const { world } = game
   const baseZ = options.z ?? 0
   const iso = map.orientation === 'isometric'
   if (!iso && map.orientation !== 'orthogonal') throw new Error(`Tiled: only orthogonal and isometric maps are supported, got "${map.orientation}"`)
@@ -137,8 +146,55 @@ export function spawnTilemap(world: World, map: TiledMap, tilesets: LoadedTilese
     const e = grid.cells[row * map.width + col]
     return e >= 0 && world.generation(e) === grid.generations[row * map.width + col] ? e : -1
   }
+  const solid = (grid: { cells: Int32Array; generations: Uint32Array }, col: number, row: number) => {
+    if (col < 0 || row < 0 || col >= map.width || row >= map.height) return false
+    const e = grid.cells[row * map.width + col]
+    return e >= 0 && world.generation(e) === grid.generations[row * map.width + col]
+  }
+  // Gap that keeps touching edges from counting as overlap.
+  const EPS = 1e-4
+  const moveAndCollide = (e: Entity, dx: number, dy: number, layer: string) => {
+    if (iso) throw new Error('Tiled: moveAndCollide works on orthogonal maps only')
+    const grid = grids.get(layer)
+    if (!grid) throw new Error(`Tiled: no tile layer named "${layer}"`)
+    const w = Sprite.w[e]
+    const h = Sprite.h[e]
+    const ax = anchorX(e)
+    const ay = anchorY(e)
+    const blocked = { x: false, y: false }
+    for (const axis of ['x', 'y'] as const) {
+      const p = Position[axis]
+      const cell = axis === 'x' ? tw : th
+      let rest = axis === 'x' ? dx : dy
+      while (rest !== 0 && !blocked[axis]) {
+        const step = Math.max(-cell, Math.min(cell, rest))
+        rest -= step
+        p[e] += step
+        const left = Position.x[e] - w * ax - grid.ox
+        const top = Position.y[e] - h * ay - grid.oy
+        const c0 = Math.floor((left + EPS) / tw)
+        const c1 = Math.floor((left + w - EPS) / tw)
+        const r0 = Math.floor((top + EPS) / th)
+        const r1 = Math.floor((top + h - EPS) / th)
+        // The nearest solid cell in the direction of travel.
+        let hitAt = NaN
+        for (let row = r0; row <= r1; row++)
+          for (let col = c0; col <= c1; col++) {
+            if (!solid(grid, col, row)) continue
+            const at = axis === 'x' ? col : row
+            if (Number.isNaN(hitAt) || (step > 0 ? at < hitAt : at > hitAt)) hitAt = at
+          }
+        if (Number.isNaN(hitAt)) continue
+        blocked[axis] = true
+        // Snap the box against that cell's face.
+        if (axis === 'x') Position.x[e] = (step > 0 ? hitAt * tw - w : (hitAt + 1) * tw) + w * ax + grid.ox
+        else Position.y[e] = (step > 0 ? hitAt * th - h : (hitAt + 1) * th) + h * ay + grid.oy
+      }
+    }
+    return blocked
+  }
   const size = iso ? { width: ((map.width + map.height) * tw) / 2, height: ((map.width + map.height) * th) / 2 } : { width: map.width * tw, height: map.height * th }
-  const result: Tilemap = { ...size, tileWidth: tw, tileHeight: th, cols: map.width, rows: map.height, layers: {}, objects: [], tileAt, cellAt, cellCenter }
+  const result: Tilemap = { ...size, tileWidth: tw, tileHeight: th, cols: map.width, rows: map.height, layers: {}, objects: [], tileAt, cellAt, cellCenter, moveAndCollide }
   /** Bottom-center of a cell in pixels. */
   const cellBottom = (col: number, row: number) =>
     iso ? { x: (col - row) * (tw / 2) + originX, y: (col + row + 2) * (th / 2) } : { x: col * tw + tw / 2, y: (row + 1) * th }
@@ -197,7 +253,7 @@ export function spawnTilemap(world: World, map: TiledMap, tilesets: LoadedTilese
   return result
 }
 
-/** A Tiled map fetched with its tilesets, ready to spawn: `fetchTilemap` loads once, every scene calls `spawn`. */
+/** A Tiled map loaded with its tilesets, ready to spawn: `loadTilemap` loads it once, every scene calls `spawn`. */
 export interface TilemapAsset {
   readonly map: TiledMap
   readonly tilesets: LoadedTileset[]
@@ -205,17 +261,13 @@ export interface TilemapAsset {
   spawn(options?: { z?: number }): Tilemap
 }
 
-/** Fetches a Tiled JSON map, loads its tilesets as textures and spawns it. Needs the `webgl2` plugin. */
-export async function loadTilemap(game: Game, url: string, options?: { z?: number }): Promise<Tilemap> {
-  return (await fetchTilemap(game, url, options)).spawn()
-}
-
 /**
- * Fetches a Tiled JSON map and loads its tilesets as textures without spawning anything, so a game can load its maps
- * once and spawn one per scene: `const level = await fetchTilemap(game, url)`, then `level.spawn()` in the scene.
- * `options.z` is the default for `spawn`.
+ * Fetches a Tiled JSON map and loads its tilesets as textures, without spawning anything: load each map once, then
+ * spawn it in every scene that uses it (`game.scene` clears the world, so a restart spawns it again).
+ * `const level = await loadTilemap(game, url)`, then `const map = level.spawn()` in the scene. `options.z` is the
+ * default for `spawn`. Needs the `webgl2` plugin.
  */
-export async function fetchTilemap(game: Game, url: string, options?: { z?: number }): Promise<TilemapAsset> {
+export async function loadTilemap(game: Game, url: string, options?: { z?: number }): Promise<TilemapAsset> {
   const mapUrl = new URL(url, globalThis.location?.href)
   const map: TiledMap = await (await fetch(mapUrl)).json()
   const renderer = game.get(Renderer)
@@ -244,5 +296,5 @@ export async function fetchTilemap(game: Game, url: string, options?: { z?: numb
     }),
   )
 
-  return { map, tilesets, spawn: (spawnOptions = options) => spawnTilemap(game.world, map, tilesets, spawnOptions) }
+  return { map, tilesets, spawn: (spawnOptions = options) => spawnTilemap(game, map, tilesets, spawnOptions) }
 }

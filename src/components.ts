@@ -1,5 +1,5 @@
 import type { Game, System } from './core'
-import { defineComponent, f32, u32, u8, type Entity, type World } from './ecs'
+import { defineComponent, f32, presence, u32, u8, type Entity, type World } from './ecs'
 
 /** World position. `z` is 2.5D depth today and a real axis for the future 3D plugin. */
 export const Position = defineComponent({ x: f32, y: f32, z: f32 })
@@ -8,7 +8,7 @@ export const Position = defineComponent({ x: f32, y: f32, z: f32 })
 export const Rotation = defineComponent({ angle: f32 })
 
 /**
- * Textured quad centered on `Position`. `texture` is the id returned by `renderer.loadTexture`; without one (texture 0)
+ * Textured quad centered on `Position` (see `Anchor` to place it by another point). `texture` is the id returned by `renderer.loadTexture`; without one (texture 0)
  * the sprite is a solid rectangle in its `tint`, for panels, bars and screen fades.
  * `frame` picks a cell when the texture was loaded as a spritesheet or tileset.
  * `tint` multiplies the texture by a 0xRRGGBB color (white = unchanged), `alpha` fades it (0–1),
@@ -18,6 +18,54 @@ export const Sprite = defineComponent(
   { w: f32, h: f32, texture: u32, frame: u32, tint: u32, alpha: f32, flipX: u8, flipY: u8 },
   { tint: 0xffffff, alpha: 1 },
 )
+
+/**
+ * Where `Position` sits inside the sprite, as a fraction of its size: (0.5, 0.5) is the center, which is also what
+ * sprites without it use; (0.5, 1) the bottom center, for characters standing on the ground; (0, 0) the top-left
+ * corner, for UI laid out from its corner. Rotation turns the sprite around this point. Flips mirror the image inside
+ * its box, so they never move it. Collision helpers (`overlaps`, `hit`, `entityAt`, `map.moveAndCollide`) and
+ * y-sorting use the anchored box. Rapier colliders stay centered on `Position`.
+ */
+export const Anchor = defineComponent({ x: f32, y: f32 }, { x: 0.5, y: 0.5 })
+
+/**
+ * Draws the sprite as the ellipse that fits its box (a circle when `w` equals `h`), with smooth edges. Works with
+ * textures too (round portraits); without one it is a solid disc in its `tint`. `entityAt` hits the ellipse only.
+ */
+export const Circle = defineComponent({})
+
+/**
+ * Spawns a straight line from (x1, y1) to (x2, y2): a sprite stretched between them and rotated, so it batches like
+ * any other sprite. Move it later with `moveLine`. `spawnLine(game, 0, 0, 100, 50, { width: 2, tint: 0xff0000 })`
+ */
+export function spawnLine(game: Game, x1: number, y1: number, x2: number, y2: number, options: { width?: number; tint?: number; alpha?: number; z?: number } = {}): Entity {
+  const { width = 1, tint = 0xffffff, alpha = 1, z = 0 } = options
+  const e = game.world.spawn([Position, { z }], [Sprite, { h: width, tint, alpha }], [Rotation])
+  moveLine(e, x1, y1, x2, y2)
+  return e
+}
+
+/** Moves a line made by `spawnLine` to new end points (lasers, ropes, aiming guides); its width and color stay. */
+export function moveLine(e: Entity, x1: number, y1: number, x2: number, y2: number) {
+  Position.x[e] = (x1 + x2) / 2
+  Position.y[e] = (y1 + y2) / 2
+  Sprite.w[e] = Math.hypot(x2 - x1, y2 - y1)
+  Rotation.angle[e] = Math.atan2(y2 - y1, x2 - x1)
+}
+
+/** The anchor of a sprite (see `Anchor`), (0.5, 0.5) without the component. */
+export const anchorX = (e: Entity) => (presence(Anchor)[e] ? Anchor.x[e] : 0.5)
+export const anchorY = (e: Entity) => (presence(Anchor)[e] ? Anchor.y[e] : 0.5)
+
+/** Whether a point is inside a sprite: its anchored box, or the ellipse of a `Circle`. Ignores rotation. */
+export function contains(e: Entity, px: number, py: number) {
+  const w = Sprite.w[e]
+  const h = Sprite.h[e]
+  const u = (px - Position.x[e]) / w + anchorX(e) // 0..1 across the box
+  const v = (py - Position.y[e]) / h + anchorY(e)
+  if (presence(Circle)[e]) return (u - 0.5) ** 2 + (v - 0.5) ** 2 <= 0.25
+  return u >= 0 && u <= 1 && v >= 0 && v <= 1
+}
 
 /**
  * Repeats the sprite's frame to fill the sprite instead of stretching it: scrolling backgrounds, parallax layers,
@@ -51,8 +99,9 @@ export const Interpolate = defineComponent({ x: f32, y: f32, angle: f32, ready: 
  */
 export const Parent = defineComponent({ entity: u32, generation: u32, x: f32, y: f32, z: f32, angle: f32 })
 
-/** Attaches `child` to `parent` at an offset: `attach(world, sword, hero, { x: 12, y: -4 })`. See `Parent`. */
-export function attach(world: World, child: Entity, parent: Entity, offset: { x?: number; y?: number; z?: number; angle?: number } = {}) {
+/** Attaches `child` to `parent` at an offset: `attach(game, sword, hero, { x: 12, y: -4 })`. See `Parent`. */
+export function attach(game: Game, child: Entity, parent: Entity, offset: { x?: number; y?: number; z?: number; angle?: number } = {}) {
+  const { world } = game
   world.add(child, Parent, { ...offset, entity: parent, generation: world.generation(parent) })
 }
 
@@ -132,13 +181,17 @@ export const animation = (world: World): System => {
 }
 
 /**
- * Whether two sprites' boxes overlap (centered on `Position`, sized by `Sprite`). `inset` shrinks both boxes by that
- * many pixels per side, for forgiving hits. Ignores rotation.
+ * Whether two sprites' boxes overlap (sized by `Sprite`, placed by `Position` and `Anchor`). `inset` shrinks both
+ * boxes by that many pixels per side, for forgiving hits. Ignores rotation; `Circle` sprites count as their box.
  */
 export function overlaps(a: Entity, b: Entity, inset = 0) {
   const { x, y } = Position
   const { w, h } = Sprite
-  return Math.abs(x[a] - x[b]) < (w[a] + w[b]) / 2 - 2 * inset && Math.abs(y[a] - y[b]) < (h[a] + h[b]) / 2 - 2 * inset
+  const ax = x[a] - w[a] * anchorX(a)
+  const bx = x[b] - w[b] * anchorX(b)
+  const ay = y[a] - h[a] * anchorY(a)
+  const by = y[b] - h[b] * anchorY(b)
+  return ax + inset < bx + w[b] - inset && bx + inset < ax + w[a] - inset && ay + inset < by + h[b] - inset && by + inset < ay + h[a] - inset
 }
 
 // ponytail: linear scan, fine for one-vs-many; add a spatial grid for many-vs-many (bullets vs crowds)

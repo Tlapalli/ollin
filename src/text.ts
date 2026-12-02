@@ -1,5 +1,6 @@
 import { Position, Sprite } from './components'
-import type { Entity, World } from './ecs'
+import type { Game } from './core'
+import type { Entity } from './ecs'
 
 /**
  * Characters every font gets: printable ASCII, Latin-1 (accents, ñ, ¿, ¡, ü: Spanish, Portuguese, French, German...),
@@ -17,15 +18,19 @@ export interface Font {
   texture: number
   /** Pixel size the glyphs were rendered at. */
   size: number
-  cellWidth: number
-  cellHeight: number
-  /** Where each glyph's origin (its left edge and top line) sits inside its cell, in pixels at `size`. Default 1. */
-  originX?: number
-  originY?: number
+  /** Line height in pixels at `size`. */
   lineHeight: number
-  /** Spritesheet frame of each character. */
+  /** @internal */
+  cellWidth: number
+  /** @internal */
+  cellHeight: number
+  /** @internal Where each glyph's origin (its left edge and top line) sits inside its cell, in pixels at `size`. Default 1. */
+  originX?: number
+  /** @internal */
+  originY?: number
+  /** @internal Spritesheet frame of each character. */
   glyphs: Map<string, number>
-  /** Horizontal advance of each frame, at `size`. */
+  /** @internal Horizontal advance of each frame, at `size`. */
   advances: number[]
 }
 
@@ -71,7 +76,8 @@ const warned = new Set<string>()
  * as `?` and log a warning once.
  */
 // ponytail: no kerning and no combining marks beyond what NFC composes; shape text in a canvas if a game needs scripts
-export function spawnText(world: World, font: Font, value: string, options: TextOptions = {}): Text {
+export function spawnText(game: Game, font: Font, value: string, options: TextOptions = {}): Text {
+  const { world } = game
   const { x = 0, y = 0, z = 0, size = font.size, align = 'left', maxWidth = Infinity } = options
   const scale = size / font.size
   const w = font.cellWidth * scale
