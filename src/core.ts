@@ -188,6 +188,8 @@ export async function createGame(options: GameOptions): Promise<Game> {
       for (const fn of stages.render) fn(dt)
     },
     start() {
+      // Hidden tabs get no frames; coming back resumes from that moment instead of jumping ahead by MAX_DT.
+      globalThis.document?.addEventListener('visibilitychange', () => (last = 0))
       const tick = (t: number) => {
         game.step(last ? Math.min((t - last) / 1000, MAX_DT) : 0)
         last = t

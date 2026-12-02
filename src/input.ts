@@ -43,7 +43,15 @@ export const input = (): Plugin => (game) => {
     if (!e.repeat) state.pressed.add(e.code)
   })
   addEventListener('keyup', (e) => state.keys.delete(e.code))
-  addEventListener('blur', () => state.keys.clear())
+  // Keys and pointers released while the page is away (another window, another app on a phone) never send their up
+  // events, so forget everything held when it leaves.
+  const forget = () => {
+    state.keys.clear()
+    state.pointers.clear()
+    state.pointer.down = false
+  }
+  addEventListener('blur', forget)
+  document.addEventListener('visibilitychange', () => document.hidden && forget())
 
   const toCanvas = (e: PointerEvent) => {
     const p = game.toScreen(e.clientX, e.clientY)

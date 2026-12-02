@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Hidden tabs: audio pauses while the page is hidden and resumes when it comes back, keys and pointers held when the
+  page goes away are released (their up events never arrive), and the game resumes from where it left instead of
+  jumping ahead a tenth of a second.
 - Canvas size and HiDPI: `createGame({ canvas, size: 'auto' })` follows the canvas's size on the page and
   `size: { width: 1280, height: 720 }` fixes the game's size, scaled to fit and centered with bars. Either way the canvas
   renders at the screen's full resolution, sharp on phones and HiDPI screens, and follows resizes. The game is measured
