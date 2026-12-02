@@ -93,7 +93,7 @@ async function load(game: Game) {
   ])
   renderer.screen.add(HUD)
   renderer.screen.add(PANELS)
-  const ui = game.canvas.height / 360
+  const ui = game.height / 360
   const text = (value: string, options: TextOptions) =>
     spawnText(game.world, font, value, { z: HUD, align: 'center', ...options, x: (options.x ?? 0) * ui, y: (options.y ?? 0) * ui, size: (options.size ?? 12) * ui })
   /** A solid band in UI pixels (a Sprite without a texture is a rectangle in its tint). */
@@ -110,7 +110,7 @@ async function load(game: Game) {
   let shake = 0
   const follow = (target: () => number) =>
     game.system((dt) => {
-      camera.zoom = game.canvas.height / map.height
+      camera.zoom = game.height / map.height
       const hw = camera.width / 2 / camera.zoom
       const goal = Math.min(Math.max(target(), hw), map.width - hw)
       camera.x += (goal - camera.x) * Math.min(1, dt * 8)
@@ -124,7 +124,7 @@ async function load(game: Game) {
       }
     })
   const snap = (x: number) => {
-    camera.zoom = game.canvas.height / map.height
+    camera.zoom = game.height / map.height
     const hw = camera.width / 2 / camera.zoom
     camera.x = Math.min(Math.max(x, hw), map.width - hw)
   }
@@ -159,7 +159,7 @@ export const descent =
   (run: Run): Scene =>
   async (game) => {
     const { map, textures, sounds, text, rect, ui, follow, snap, shakeCamera } = await load(game)
-    const { world, canvas } = game
+    const { world } = game
     const input = game.get(Input)
     const sound = game.get(Audio)
     const renderer = game.get(Renderer)
@@ -241,7 +241,7 @@ export const descent =
       const stick = pad?.axes[0] ?? 0
       const touches = [...pointers.values()]
       const touch = (fx0: number, fx1: number, fy0: number, fy1: number) =>
-        touches.some((p) => p.x >= fx0 * canvas.width && p.x < fx1 * canvas.width && p.y >= fy0 * canvas.height && p.y < fy1 * canvas.height)
+        touches.some((p) => p.x >= fx0 * game.width && p.x < fx1 * game.width && p.y >= fy0 * game.height && p.y < fy1 * game.height)
       left = keys.has('ArrowLeft') || keys.has('KeyA') || button(14) || stick < -0.4 || touch(0, 1 / 3, 0.5, 1)
       right = keys.has('ArrowRight') || keys.has('KeyD') || button(15) || stick > 0.4 || touch(2 / 3, 1, 0.5, 1)
       down = keys.has('ArrowDown') || keys.has('KeyS') || button(13) || (pad?.axes[1] ?? 0) > 0.5

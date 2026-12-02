@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Canvas size and HiDPI: `createGame({ canvas, size: 'auto' })` follows the canvas's size on the page and
+  `size: { width: 1280, height: 720 }` fixes the game's size, scaled to fit and centered with bars. Either way the canvas
+  renders at the screen's full resolution, sharp on phones and HiDPI screens, and follows resizes. The game is measured
+  in screen pixels (`game.width`, `game.height`): screen layers, clip rectangles, `input.pointer` and the camera use
+  them, so HUDs no longer multiply by `devicePixelRatio`. `game.toScreen(clientX, clientY)` converts page points.
+  Without `size` nothing changes. In `.ollin` files, `#game(width, height)` now means a fixed size and leaving them
+  out follows the canvas. The examples and the `create-ollin` template use `size: 'auto'`.
+- Breaking for custom renderer backends only: `Backend.begin` gets the game's `viewport` (canvas pixels) and must
+  clear the whole canvas, then draw into it; `LayerState.clip` is in canvas pixels.
 - Games survive a lost GPU context: when the browser drops the WebGL2 context (memory pressure, backgrounded tabs on
   mobile, GPU resets) or the WebGPU device is lost, the renderer gets it back and uploads every texture, font and
   atlas again. Particles alive at that moment are dropped. `createRenderer` returns `restore(backend)` for custom

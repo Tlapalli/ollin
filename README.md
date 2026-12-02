@@ -18,10 +18,11 @@
 - **Gameplay helpers:** `tween` any component field with easing, `after`/`every` timers that end with their scene, GPU particle bursts (`renderer.burst`, no per-frame CPU cost), box `overlaps`/`hit` tests, and input from keyboard, multi-touch and gamepads, with `input.pressed` for one-shot actions.
 - **WebGL2 or WebGPU:** `webgl2()` runs everywhere; `webgpu()` is a drop-in with the same API and output, and falls back to WebGL2 where WebGPU is missing.
 - **Devtools:** `devtools()` shows fps, main-thread ms per frame, entity, sprite and draw call counts; click a sprite to inspect its components live. Toggle with the key left of 1.
+- **Any screen:** `size: 'auto'` follows the canvas on the page and `size: { width: 1280, height: 720 }` letterboxes a fixed size; both render sharp on HiDPI screens and phones and follow resizes, while the game works in screen pixels.
 - **2.5D:** z layers, plus y-sorted layers (`renderer.ySort.add(z)`) so characters walk behind and in front of walls and trees.
 
 ```ts
-const game = await createGame({ canvas, plugins: [webgl2(), input()] })
+const game = await createGame({ canvas, size: 'auto', plugins: [webgl2(), input()] })
 const texture = await game.get(Renderer).loadTexture('ollin.png')
 const Velocity = defineComponent({ x: f32, y: f32 })
 

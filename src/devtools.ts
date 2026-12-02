@@ -47,9 +47,7 @@ export const devtools =
     const sprites = world.query(Position, Sprite)
     canvas.addEventListener('pointerdown', (e) => {
       if (panel.hidden) return
-      const r = canvas.getBoundingClientRect()
-      const sx = ((e.clientX - r.left) / r.width) * canvas.width
-      const sy = ((e.clientY - r.top) / r.height) * canvas.height
+      const { x: sx, y: sy } = game.toScreen(e.clientX, e.clientY)
       selected = pick(sprites.entities, sx, sy, camera.toWorld(sx, sy), renderer.screen)
     })
 
@@ -80,7 +78,7 @@ export const devtools =
     }
   }
 
-/** The topmost sprite under a canvas point, or -1. Screen layers are hit in canvas pixels, the rest in world space. */
+/** The topmost sprite under a canvas point, or -1. Screen layers are hit in screen pixels, the rest in world space. */
 export function pick(entities: readonly Entity[], sx: number, sy: number, world: { x: number; y: number }, screen: ReadonlySet<number>) {
   const { x, y, z } = Position
   const { w, h } = Sprite

@@ -126,16 +126,18 @@ export function compileDirectives(directives: Directive[], runtime = '@tlapalli/
   out.push('')
   out.push(`const canvas = document.querySelector(${JSON.stringify(typeof game.canvas === 'string' ? game.canvas : 'canvas')})`)
   out.push(`if (!canvas) throw new Error('No canvas for the game: add <canvas> to the page or set #game(canvas: "#id")')`)
-  if (typeof game.width === 'number') out.push(`canvas.width = ${game.width}`)
-  if (typeof game.height === 'number') out.push(`canvas.height = ${game.height}`)
-  if (pixel) out.push(`canvas.style.imageRendering = 'pixelated'`)
   const bg = game.background
   const background = typeof bg === 'object' && 'color' in bg ? `{ background: [${[16, 8, 0].map((s) => +(((bg.color >> s) & 255) / 255).toFixed(4)).join(', ')}, 1] }` : ''
   const plugins = [`${game.renderer === 'webgpu' ? 'webgpu' : 'webgl2'}(${background})`, 'input()']
   if (has('sound')) plugins.push('audio()') // only with sounds: an AudioContext warns until the first tap
   if (game.devtools === true) plugins.push('devtools()')
   const capacity = typeof game.capacity === 'number' ? `, capacity: ${game.capacity}` : ''
-  out.push(`export const game = await createGame({ canvas, plugins: [${plugins.join(', ')}]${capacity} })`)
+  // width and height fix the game's size (scaled to fit the canvas); without them it follows the canvas on the page.
+  const w = typeof game.width === 'number' ? game.width : undefined
+  const h = typeof game.height === 'number' ? game.height : undefined
+  if ((w === undefined) !== (h === undefined)) throw new Error('#game needs both width and height, or neither to follow the canvas')
+  const size = w !== undefined ? `{ width: ${w}, height: ${h} }` : `'auto'`
+  out.push(`export const game = await createGame({ canvas, size: ${size}, plugins: [${plugins.join(', ')}]${capacity} })`)
   out.push('const renderer = game.get(Renderer)')
   const loads = assets.map((d, i) => {
     const o = d.options

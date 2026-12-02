@@ -1,6 +1,6 @@
 import { token, type Plugin } from './core'
 
-/** A position in canvas pixels. */
+/** A position in screen pixels (see `GameOptions.size`). */
 export interface Point {
   x: number
   y: number
@@ -16,9 +16,9 @@ export interface Input {
    * Read it in `update` systems; it is cleared at the end of every frame.
    */
   pressed: Set<string>
-  /** The last pointer (mouse, pen or finger) that moved, in canvas pixels. `down` while any pointer is pressed. */
+  /** The last pointer (mouse, pen or finger) that moved, in screen pixels. `down` while any pointer is pressed. */
   pointer: Point & { down: boolean }
-  /** Every pressed pointer by `pointerId`, in canvas pixels: one entry per finger for multi-touch controls. */
+  /** Every pressed pointer by `pointerId`, in screen pixels: one entry per finger for multi-touch controls. */
   pointers: Map<number, Point>
   /**
    * Connected gamepads (Gamepad API), refreshed each frame. With the standard mapping, `buttons[0]` is the bottom face
@@ -46,10 +46,10 @@ export const input = (): Plugin => (game) => {
   addEventListener('blur', () => state.keys.clear())
 
   const toCanvas = (e: PointerEvent) => {
-    const r = canvas.getBoundingClientRect()
-    state.pointer.x = ((e.clientX - r.left) / r.width) * canvas.width
-    state.pointer.y = ((e.clientY - r.top) / r.height) * canvas.height
-    return { x: state.pointer.x, y: state.pointer.y }
+    const p = game.toScreen(e.clientX, e.clientY)
+    state.pointer.x = p.x
+    state.pointer.y = p.y
+    return p
   }
   const release = (e: PointerEvent) => {
     state.pointers.delete(e.pointerId)

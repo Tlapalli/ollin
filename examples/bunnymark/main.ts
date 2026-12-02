@@ -3,19 +3,17 @@ import glyph from './ollin.png'
 
 // Hold the mouse button to add glyphs. Measures how many it sustains at 60 fps.
 const canvas = document.querySelector('canvas')!
-canvas.width = innerWidth * devicePixelRatio
-canvas.height = innerHeight * devicePixelRatio
 
 const Velocity = defineComponent({ x: f32, y: f32 })
 
-const game = await createGame({ canvas, capacity: 100_000, plugins: [webgl2(), input(), devtools({ components: { Velocity } })] })
+const game = await createGame({ canvas, size: 'auto', capacity: 100_000, plugins: [webgl2(), input(), devtools({ components: { Velocity } })] })
 const { world } = game
 const pointer = game.get(Input).pointer
 const texture = await game.get(Renderer).loadTexture(glyph)
 
-const SIZE = 32 * devicePixelRatio
-const GRAVITY = 1500 * devicePixelRatio
-const SPEED = 1000 * devicePixelRatio
+const SIZE = 32
+const GRAVITY = 1500
+const SPEED = 1000
 
 game.system(() => {
   if (!pointer.down) return
@@ -33,8 +31,8 @@ game.system((dt) => {
   const { x, y } = Position
   const v = Velocity
   const min = SIZE / 2
-  const maxX = canvas.width - min
-  const maxY = canvas.height - min
+  const maxX = game.width - min
+  const maxY = game.height - min
   for (const e of moving.entities) {
     v.y[e] += GRAVITY * dt
     x[e] += v.x[e] * dt

@@ -3,9 +3,7 @@ import { assets, game } from './game.ollin'
 
 // Arrow keys or WASD to walk around the temple blocks. The blocks layer is y-sorted, so the walker
 // goes behind blocks that are closer to the camera and in front of the ones behind it.
-const { canvas, world } = game
-canvas.width = innerWidth * devicePixelRatio
-canvas.height = innerHeight * devicePixelRatio
+const { world } = game
 const renderer = game.get(Renderer)
 const camera = game.get(Camera)
 const keys = game.get(Input).keys
@@ -32,9 +30,9 @@ const walker = world.spawn(
 
 const HUD = 100
 renderer.screen.add(HUD)
-spawnText(world, font, '←↑→↓ or WASD to walk', { x: 16 * devicePixelRatio, y: 12 * devicePixelRatio, z: HUD, size: 16 * devicePixelRatio, tint: 0xf3e6c9 })
+spawnText(world, font, '←↑→↓ or WASD to walk', { x: 16, y: 12, z: HUD, size: 16, tint: 0xf3e6c9 })
 
-camera.zoom = Math.min(canvas.width / map.width, canvas.height / map.height) * 0.9
+camera.zoom = Math.min(game.width / map.width, game.height / map.height) * 0.9
 camera.x = map.width / 2
 camera.y = map.height / 2
 const SPEED = 140
