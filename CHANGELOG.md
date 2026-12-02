@@ -1,5 +1,50 @@
 # Changelog
 
+## Unreleased (0.1.0-alpha.4)
+
+The last round of API changes before beta: beta freezes the API as it stands after this release, and from then on it
+only grows. Every breaking change below has a one-line migration.
+
+Breaking:
+
+- `webgl2({ background })` and `webgpu({ background })` take a 0xRRGGBB number like every other color:
+  `background: [0.07, 0.05, 0.09, 1]` becomes `background: 0x120d17`.
+- `loadTilemap(game, url)` now loads the map without spawning it (it is the old `fetchTilemap`, which is gone): load
+  each map once and call `level.spawn()` in every scene that uses it. `const map = await loadTilemap(game, url)`
+  becomes `const map = (await loadTilemap(game, url)).spawn()`, but keep the loaded map outside the scene so restarts
+  don't fetch it again.
+- Functions that spawn take the game first, like `tween` and `loadTilemap`: `spawnText(game, font, ...)`,
+  `attach(game, child, parent)` and `spawnTilemap(game, map, tilesets)` (they took `game.world`).
+- `audio.load({...})` is `audio.loadSounds({...})`, next to the new `audio.loadSound(url)`, matching
+  `renderer.loadTexture`/`loadTextures`.
+- `RigidBody.created` is gone: the Rapier plugin tracks its bodies itself.
+- No longer exported (internal, and free to change): `createRenderer`, `Backend`, `SpriteData`, `Texture`,
+  `LayerState`, `FLOATS_PER_PARTICLE`, `hierarchy`, `animation`, `createCamera`, `mat4`, `ortho`, `Mat4`,
+  `parseAtlas`, `AtlasData`, `AtlasFrame`, `Query.insert/delete/matches`, `Camera.viewProj`, and the layout fields
+  of `Font` (`cellWidth`, `glyphs`, ...). Custom renderer backends are not supported for now.
+
+New:
+
+- `webgl2({ pixelArt: true })` makes `nearest` filtering the default for every texture, atlas and font, so pixel
+  art games stop repeating `filter: 'nearest'`. `.ollin` files with `pixelArt: true` use it.
+- `entityAt(game, x, y)`: the topmost sprite under a screen point (`input.pointer`), through the camera or on screen
+  layers. Buttons, clicking units, dragging. Devtools picks with it.
+- Camera: `camera.follow(player, { lerp: 0.1, deadzone })` trails an entity where it is drawn (smooth with
+  `Interpolate`) and stops when it is despawned; `camera.bounds` keeps the view inside the level; `camera.shake(8)`.
+- `Anchor`: the point of the sprite that sits on `Position` (`{ x: 0.5, y: 1 }` for characters standing on the
+  ground, `{ x: 0, y: 0 }` for UI). Rotation turns around it; collisions, `entityAt` and y-sorting use it.
+- Shapes: `Circle` draws a sprite as the ellipse that fits it, with smooth edges (solid or textured);
+  `spawnLine(game, x1, y1, x2, y2, { width, tint })` and `moveLine` draw lines; `renderer.createTexture(w, h, draw)`
+  turns any Canvas 2D drawing (polygons, gradients, rounded panels) into a texture.
+- `withProgress([loads...], (done, total) => ...)` waits like `Promise.all` and reports progress for loading bars.
+- Audio: `audio.playMusic(url)` streams long tracks instead of decoding them whole; `audio.musicVolume` and
+  `audio.soundVolume` set the two channels under the master `volume` (`play(sound, { music: true })` uses the music
+  one); `play(sound, { pan })` places a sound left or right.
+- `map.moveAndCollide(e, dx, dy, layer)` moves an entity against a tile layer, sliding along walls and never
+  tunneling, and tells which axes were blocked: platformers and top-down games without Rapier (orthogonal maps).
+- `@experimental` in the reference marks what may still change after beta: `webgpu()`, the `.ollin` Vite plugin and
+  the Rapier objects in `Physics`.
+
 ## 0.1.0-alpha.3
 
 - Hidden tabs: audio pauses while the page is hidden and resumes when it comes back, keys and pointers held when the

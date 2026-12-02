@@ -7,15 +7,22 @@
 **Website and docs:** https://tlapalli.github.io/ollin/ (with a live demo). Ollin is made by [Tlapalli](https://tlapalli.github.io), a small game studio from Mexico.
 
 > **Alpha:** the API may still change between 0.x releases. See the [changelog](CHANGELOG.md).
+>
+> **Why 0.1.0-alpha.4 follows alpha.3 so closely:** it is the last round of breaking changes before beta. It makes the
+> API consistent (colors, loader names, argument order, what is public) and adds what games ask for first: picking
+> sprites, a camera that follows, anchors, shapes, loading progress, music, and tile collision. Beta then freezes the
+> API as it stands after alpha.4: from then on it only grows, and an existing API changes only to fix a bug, with the
+> change documented. Breaking now, in one release with a one-line migration per change, costs less than breaking
+> after people build on it. The [changelog](CHANGELOG.md) lists every change and how to update.
 
 - **Performance first:** data lives in SoA `Float32Array`s that go straight to the GPU and can be shared with WASM.
 - **Thin friendly layer:** `createGame`, `spawn`, `query`. The data-oriented core stays exposed for those who need it.
 - **Plugins:** plain `(game) => void` functions. Rendering, input, audio, physics (`@tlapalli/ollin/rapier`) and 3D are all optional.
-- **Batteries that stay out of the way:** typed asset handles (no global string keys), spritesheets, a camera, and Tiled map import (orthogonal and isometric, flipped tiles, `map.tileAt(layer, x, y)` for tile collision, `cellAt`/`cellCenter` for grid logic and pathfinding).
+- **Batteries that stay out of the way:** typed asset handles (no global string keys) with `withProgress` for loading bars, spritesheets, a camera that follows, stays in bounds and shakes, and Tiled map import (orthogonal and isometric, flipped tiles, `map.moveAndCollide` and `map.tileAt` for tile collision without a physics engine, `cellAt`/`cellCenter` for grid logic and pathfinding).
 - **Smooth on any screen:** a fixed-rate simulation for physics, drawn interpolated so it doesn't judder on 120 Hz displays.
 - **Scenes with hot reload:** a level is a function; `game.scene(level)` swaps or restarts it, and Vite HMR restarts it in place when you save.
-- **Sprites that do the usual things:** spritesheet animation (`Animation`), tint, alpha and flip per sprite, and bitmap text from any CSS or web font, accents and ñ included (`renderer.loadFont` + `spawnText`), with screen-space layers for HUDs. A sprite without a texture is a solid rectangle in its tint, for panels, bars and fades.
-- **Gameplay helpers:** `tween` any component field with easing, `after`/`every` timers that end with their scene, GPU particle bursts (`renderer.burst`, no per-frame CPU cost), box `overlaps`/`hit` tests, and input from keyboard, multi-touch and gamepads, with `input.pressed` for one-shot actions.
+- **Sprites that do the usual things:** spritesheet animation (`Animation`), tint, alpha and flip per sprite, and bitmap text from any CSS or web font, accents and ñ included (`renderer.loadFont` + `spawnText`), with screen-space layers for HUDs. A sprite without a texture is a solid rectangle in its tint, for panels, bars and fades; `Circle` makes it a smooth disc, `spawnLine` draws lines, `renderer.createTexture` turns any Canvas 2D drawing into a texture, and `Anchor` places sprites by their feet or corner.
+- **Gameplay helpers:** `tween` any component field with easing, `after`/`every` timers that end with their scene, GPU particle bursts (`renderer.burst`, no per-frame CPU cost), box `overlaps`/`hit` tests, `entityAt` to click and tap sprites, input from keyboard, multi-touch and gamepads with `input.pressed` for one-shot actions, and audio with music and sound channels, stereo pan and streamed music.
 - **WebGL2 or WebGPU:** `webgl2()` runs everywhere; `webgpu()` is a drop-in with the same API and output, and falls back to WebGL2 where WebGPU is missing.
 - **Devtools:** `devtools()` shows fps, main-thread ms per frame, entity, sprite and draw call counts; click a sprite to inspect its components live. Toggle with the key left of 1.
 - **Any screen:** `size: 'auto'` follows the canvas on the page and `size: { width: 1280, height: 720 }` letterboxes a fixed size; both render sharp on HiDPI screens and phones and follow resizes, while the game works in screen pixels.
@@ -92,7 +99,7 @@ Each page reports main-thread work per frame: the time spent inside `requestAnim
 | 20,000 | 0.47 ms | 0.62 ms | 6.48 ms | 3.87 ms | 6.77 ms |
 | 50,000 | 1.32 ms | 1.58 ms | 18.70 ms | 10.59 ms | 23.93 ms |
 
-At 20,000 sprites Ollin spends 3% of the frame budget, with per-sprite tint, alpha, flip, rotation and frame still free to change every frame. Results under 1 ms are noisy (CPU frequency scaling), so read them as ratios; PixiJS also swings between runs (its ParticleContainer measured 0.45–0.90 ms at 20,000 across sessions).
+At 20,000 sprites Ollin spends 3% of the frame budget, with per-sprite tint, alpha, flip, rotation and frame still free to change every frame. Results under 1 ms are noisy (CPU frequency scaling), so read them as ratios; PixiJS also swings between runs (its ParticleContainer measured 0.41–0.95 ms at 20,000 across sessions, while Ollin stayed at 0.34–0.45 ms).
 
 Ollin does not pack sprites on the CPU. The shader reads each sprite's components by entity id straight from the ECS arrays, which are uploaded as they are; per sprite, the CPU only writes its id into a batch, and skips even that while no sprite was added or removed and no `z` or `texture` changed. The WebGPU backend (`bench/ollin.html?webgpu`) costs the same as WebGL2.
 
