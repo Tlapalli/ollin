@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0-alpha.3
 
 - Hidden tabs: audio pauses while the page is hidden and resumes when it comes back, keys and pointers held when the
   page goes away are released (their up events never arrive), and the game resumes from where it left instead of
