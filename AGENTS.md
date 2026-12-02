@@ -15,7 +15,7 @@ Run `npm test` and `npm run typecheck` before calling a change done. For renderi
 
 ## Docs and template
 
-- User docs (Getting started and the Guide) live in the studio site repo, `github.com/Tlapalli/tlapalli.github.io` (`src/content/docs/docs/`), published at https://tlapalli.github.io/docs/. When a public API changes, update the guide there for the same release and check its snippets against the code. The site runs copies of the template game (`src/demo/game.ts`) and of `examples/xolo` (`src/xolo/`) on the published package; update them when those change.
+- User docs (Getting started and the Guide) live in the studio site repo, `github.com/Tlapalli/tlapalli.github.io` (`src/content/docs/docs/`), published at https://tlapalli.studio/docs/. When a public API changes, update the guide there for the same release and check its snippets against the code. The site runs copies of the template game (`src/demo/game.ts`) and of `examples/xolo` (`src/xolo/`) on the published package; update them when those change.
 - The site also publishes an **API reference generated from the doc comments** (TSDoc) of the published `.d.ts` files. Every public export gets a `/** */` comment written for users; `ponytail:` notes and other internal remarks go in `//` comments, never inside `/** */`. Name option parameters (`options: GameOptions`) instead of destructuring them in the signature, or the reference shows `__namedParameters`.
 - `create-ollin/` is the `npm create ollin` package (published on its own, not part of `ollin`). Its template depends on the published `ollin` version; CI packs `ollin` and builds the template against it, so template code must keep compiling with the current API. `npm test` covers the scaffolder.
 
