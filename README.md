@@ -4,7 +4,7 @@
 
 **Ollin** (Nahuatl: *movement*) is a 2D/2.5D game engine written in TypeScript. In the Mexica calendar, *Nahui Ollin* (4 Movement) is the sign of the Fifth Sun, the era we live in.
 
-**Website and docs:** https://tlapalli.github.io/ollin/ (with a live demo). Ollin is made by [Tlapalli](https://tlapalli.github.io), a small game studio from Mexico.
+**Website and docs:** https://tlapalli.studio/ollin/ (with a live demo). Ollin is made by [Tlapalli](https://tlapalli.studio), a small game studio from Mexico.
 
 > **Alpha:** the API may still change between 0.x releases. See the [changelog](CHANGELOG.md).
 >
@@ -51,7 +51,7 @@ game.start()
 npm create ollin@latest my-game   # a Vite project with a small game to change
 ```
 
-Then follow [Getting started](https://tlapalli.github.io/docs/getting-started/), and keep [the guide](https://tlapalli.github.io/docs/guide/) at hand for everything else.
+Then follow [Getting started](https://tlapalli.studio/docs/getting-started/), and keep [the guide](https://tlapalli.studio/docs/guide/) at hand for everything else.
 
 ## Install in an existing project
 
