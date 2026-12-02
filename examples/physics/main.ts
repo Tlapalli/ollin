@@ -6,16 +6,14 @@ import groundUrl from './ground.png'
 
 // Hold the mouse button to drop glyph boxes and balls onto the ground.
 const canvas = document.querySelector('canvas')!
-canvas.width = innerWidth * devicePixelRatio
-canvas.height = innerHeight * devicePixelRatio
 
-const game = await createGame({ canvas, plugins: [webgl2(), input(), rapier(), devtools({ components: { RigidBody, Collider } })] })
+const game = await createGame({ canvas, size: 'auto', plugins: [webgl2(), input(), rapier(), devtools({ components: { RigidBody, Collider } })] })
 const { world } = game
 const renderer = game.get(Renderer)
 const pointer = game.get(Input).pointer
 const [box, ball, ground] = await Promise.all([boxUrl, ballUrl, groundUrl].map((url) => renderer.loadTexture(url)))
 
-const SIZE = 40 * devicePixelRatio
+const SIZE = 40
 
 // Ground and two walls, fixed in place.
 const wall = (x: number, y: number, w: number, h: number) =>
@@ -25,10 +23,10 @@ const wall = (x: number, y: number, w: number, h: number) =>
     [RigidBody, { type: BodyType.Fixed }],
     [Collider, { shape: Shape.Box, w, h }],
   )
-const T = 20 * devicePixelRatio
-wall(canvas.width / 2, canvas.height - T / 2, canvas.width, T)
-wall(T / 2, canvas.height / 2, T, canvas.height)
-wall(canvas.width - T / 2, canvas.height / 2, T, canvas.height)
+const T = 20
+wall(game.width / 2, game.height - T / 2, game.width, T)
+wall(T / 2, game.height / 2, T, game.height)
+wall(game.width - T / 2, game.height / 2, T, game.height)
 
 let cooldown = 0
 game.system((dt) => {

@@ -293,16 +293,16 @@ function webgl2Backend(canvas: HTMLCanvasElement, background: [number, number, n
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
       return texture
     },
-    begin(width, height, viewProj, screenProj, now) {
+    begin(width, height, viewProj, screenProj, now, viewport) {
       view = viewProj
       screen = screenProj
       time = now
       sprites = false
       canvasHeight = height
       gl.disable(gl.SCISSOR_TEST) // a clip left from last frame would clip the clear
-      gl.viewport(0, 0, width, height)
       gl.clearColor(...background)
-      gl.clear(gl.COLOR_BUFFER_BIT)
+      gl.clear(gl.COLOR_BUFFER_BIT) // the whole canvas, so letterbox bars get the background
+      gl.viewport(viewport.x, height - viewport.y - viewport.h, viewport.w, viewport.h)
     },
     frames(table) {
       uploadFrames(table, table.length / 4)

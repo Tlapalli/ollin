@@ -12,7 +12,7 @@ export interface DebugDraw {
 
 /**
  * Debug drawing from `debug()`: `game.get(Debug).line(x1, y1, x2, y2, 0xff0000)`. Coordinates are world pixels (through
- * the camera); `debug.screen` takes canvas pixels instead. Shapes last one frame, so draw them every frame from an
+ * the camera); `debug.screen` takes screen pixels instead. Shapes last one frame, so draw them every frame from an
  * `update` system. Colors are 0xRRGGBB, green by default.
  */
 export interface Debug extends DebugDraw {
@@ -59,11 +59,13 @@ export const debug = (): Plugin => (game) => {
     ctx.lineWidth = pixel
     ctx.font = `${12 * pixel}px ui-monospace, monospace`
     ctx.textBaseline = 'top'
-    const sx = (x: number, screen: boolean) => (screen ? x : (x - camera.x) * camera.zoom + camera.width / 2)
-    const sy = (y: number, screen: boolean) => (screen ? y : (y - camera.y) * camera.zoom + camera.height / 2)
+    // World or screen pixels to canvas pixels, through the camera and the game's viewport.
+    const { x: vx, y: vy, scale } = game.viewport
+    const sx = (x: number, screen: boolean) => vx + (screen ? x : (x - camera.x) * camera.zoom + camera.width / 2) * scale
+    const sy = (y: number, screen: boolean) => vy + (screen ? y : (y - camera.y) * camera.zoom + camera.height / 2) * scale
     for (const [kind, screen, a, b, c, d, color, text] of shapes) {
       const css = `#${color.toString(16).padStart(6, '0')}`
-      const k = screen ? 1 : camera.zoom
+      const k = (screen ? 1 : camera.zoom) * scale
       ctx.strokeStyle = ctx.fillStyle = css
       ctx.beginPath()
       if (kind === 0) {

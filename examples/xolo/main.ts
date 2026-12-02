@@ -4,11 +4,10 @@ import { menu } from './scenes'
 // Xolo: a xoloitzcuintli, the dog that guides souls through Mictlan, gathers cempasúchil petals while obsidian
 // spirits drift around. Arrows / WASD, a gamepad, or hold a finger (or the mouse) where you want to go.
 const canvas = document.querySelector('canvas')!
-canvas.width = innerWidth * devicePixelRatio
-canvas.height = innerHeight * devicePixelRatio
 
 const game = await createGame({
   canvas,
+  size: 'auto',
   plugins: [webgl2({ background: [0.07, 0.05, 0.09, 1] }), input(), audio(), devtools({ open: false })],
 })
 

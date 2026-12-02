@@ -142,3 +142,46 @@ describe('createGame', () => {
     expect(log).toEqual(['cleanup a', 'plugin', 'b'])
   })
 })
+
+describe('size', () => {
+  // A canvas the page shows at 1000 x 500 CSS pixels on a 2x screen.
+  const page = () => {
+    let observe!: ResizeObserverCallback
+    globalThis.devicePixelRatio = 2
+    globalThis.ResizeObserver = class {
+      constructor(cb: ResizeObserverCallback) {
+        observe = cb
+      }
+      observe() {}
+    } as never
+    const canvas = { width: 300, height: 150, style: {}, getBoundingClientRect: () => ({ left: 10, top: 20, width: 1000, height: 500 }) }
+    const resize = (w: number, h: number) =>
+      observe([{ contentBoxSize: [{ inlineSize: w, blockSize: h }], devicePixelContentBoxSize: [{ inlineSize: w * 2, blockSize: h * 2 }] }] as never, null as never)
+    return { canvas: canvas as unknown as HTMLCanvasElement, resize }
+  }
+
+  it("'auto' measures the game in CSS pixels and renders at device pixels, following resizes", async () => {
+    const { canvas, resize } = page()
+    const game = await createGame({ canvas, size: 'auto' })
+    expect([game.width, game.height, canvas.width, canvas.height, game.viewport.scale]).toEqual([1000, 500, 2000, 1000, 2])
+    expect(game.toScreen(510, 270)).toEqual({ x: 500, y: 250 })
+    resize(800, 600)
+    game.step(0)
+    expect([game.width, game.height, canvas.width, canvas.height]).toEqual([800, 600, 1600, 1200])
+  })
+
+  it('a fixed size is scaled to fit and centered', async () => {
+    const { canvas } = page()
+    const game = await createGame({ canvas, size: { width: 320, height: 180 } })
+    const scale = 1000 / 180
+    expect([game.width, game.height, canvas.width]).toEqual([320, 180, 2000])
+    expect(game.viewport).toEqual({ x: Math.round((2000 - 320 * scale) / 2), y: 0, scale })
+    const p = game.toScreen(10 + 500, 20 + 250) // the middle of the canvas
+    expect([p.x, p.y].map((v) => +v.toFixed(1))).toEqual([160, 90])
+  })
+
+  it('without a size, the canvas attributes are the game size', async () => {
+    const game = await createGame({ canvas: { width: 640, height: 360 } as HTMLCanvasElement })
+    expect([game.width, game.height, game.viewport.scale]).toEqual([640, 360, 1])
+  })
+})

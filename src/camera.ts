@@ -3,17 +3,17 @@ import { ortho, type Mat4 } from './math'
 
 /**
  * 2D camera: `x`/`y` is the world point at the center of the screen, `zoom` scales world pixels.
- * The default view (centered on the canvas, zoom 1) maps world coordinates 1:1 to canvas pixels.
+ * The default view (centered on the canvas, zoom 1) maps world coordinates 1:1 to screen pixels.
  */
 // ponytail: no camera rotation; add it to viewProj and toWorld when a game needs it
 export interface Camera {
   x: number
   y: number
   zoom: number
-  /** Viewport size in canvas pixels; the renderer keeps it in sync with the canvas. */
+  /** View size in screen pixels; the renderer keeps it in sync with the game's size. */
   width: number
   height: number
-  /** Converts canvas pixels (e.g. `Input.pointer`) to world coordinates. */
+  /** Converts screen pixels (e.g. `Input.pointer`) to world coordinates. */
   toWorld(sx: number, sy: number): { x: number; y: number }
   viewProj(out: Mat4): Mat4
 }

@@ -290,6 +290,7 @@ function webgpuBackend(canvas: HTMLCanvasElement, device: GPUDevice, background:
   const pool: GPUBuffer[] = []
   const draws: { particles?: GPUBuffer; first: number; count: number; texture: GPUBindGroup; layer: LayerState }[] = []
   let layer: LayerState = { screen: false, additive: false, clip: null }
+  let viewport: Clip = { x: 0, y: 0, w: 0, h: 0 }
   const params = new ArrayBuffer(8)
   // Atlas frame table; starts as one zero frame so the binding is never empty.
   let frameBuffer = device.createBuffer({ size: 32, usage: BUFFER_STORAGE | BUFFER_COPY_DST })
@@ -306,7 +307,8 @@ function webgpuBackend(canvas: HTMLCanvasElement, device: GPUDevice, background:
       device.queue.copyExternalImageToTexture({ source: img }, { texture, premultipliedAlpha: true }, size)
       return { view: texture.createView(), sampler: samplers[filter] }
     },
-    begin(_width, _height, view, screen, time) {
+    begin(_width, _height, view, screen, time, frameViewport) {
+      viewport = frameViewport
       const clock = new Float32Array([time])
       device.queue.writeBuffer(uniforms, 0, view)
       device.queue.writeBuffer(uniforms, 64, clock)
@@ -394,6 +396,10 @@ function webgpuBackend(canvas: HTMLCanvasElement, device: GPUDevice, background:
       const pass = encoder.beginRenderPass({
         colorAttachments: [{ view: target.createView(), clearValue: background, loadOp: 'clear', storeOp: 'store' }],
       })
+      // The clear covers the whole canvas (letterbox bars); the game draws into its viewport, kept inside the target.
+      const vx = Math.min(viewport.x, target.width)
+      const vy = Math.min(viewport.y, target.height)
+      pass.setViewport(vx, vy, Math.max(1, Math.min(viewport.w, target.width - vx)), Math.max(1, Math.min(viewport.h, target.height - vy)), 0, 1)
       let vertices: GPUBuffer | undefined
       let bound: boolean | undefined
       let piped: GPURenderPipeline | undefined

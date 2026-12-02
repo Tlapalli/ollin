@@ -31,7 +31,8 @@ it('compiles to a module that creates the game and loads every asset in parallel
   expect(code).toContain('import { createGame, input, Renderer, webgl2, audio, Audio, fetchTilemap } from "ollin"')
   expect(code).toContain('import url0 from "./art/tiles.png?url"')
   expect(code).toContain('import url2 from "./sfx/jump.wav?url"') // bare paths are relative to the file
-  expect(code).toContain('plugins: [webgl2({ background: [0.1059, 0.1059, 0.1059, 1] }), input(), audio()]')
+  expect(code).toContain("size: { width: 1280, height: 720 }, plugins: [webgl2({ background: [0.1059, 0.1059, 0.1059, 1] }), input(), audio()]")
+  expect(compileDirectives(parseDirectives('#game(background: #000000)'))).toContain("size: 'auto'")
   expect(code).toContain('renderer.loadTexture(url0, {"frameWidth":16,"frameHeight":16,"spacing":1,"filter":"nearest"})')
   expect(code).toContain('fetchTilemap(game, url4, { z: 2 })')
   expect(code).toContain('export const assets = { tiles: loaded[0], hero: loaded[1], jump: loaded[2], ui: loaded[3], level: loaded[4] }')

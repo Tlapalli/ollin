@@ -138,11 +138,11 @@ const prop = (o: TiledObject, name: string) => o.properties[name]
 
 /** Per-scene setup shared by every screen: layers, UI helpers, camera and parallax for a chapter's look. */
 function stage(game: Game, chapter: Chapter) {
-  const { world, canvas } = game
+  const { world } = game
   const renderer = game.get(Renderer)
   for (const z of [PANELS, HUD, FLASH]) renderer.screen.add(z)
   for (const z of [FX, FLASH]) renderer.additive.add(z)
-  const ui = canvas.height / 360
+  const ui = game.height / 360
   const text = (value: string, options: TextOptions) =>
     spawnText(world, assets.ui, value, {
       z: HUD,
@@ -175,7 +175,7 @@ function stage(game: Game, chapter: Chapter) {
   let shake = 0
   let width = 0
   const halfView = () => {
-    camera.zoom = canvas.height / VIEW_H
+    camera.zoom = game.height / VIEW_H
     return camera.width / 2 / camera.zoom
   }
   /** Follows a target horizontally inside [0, width]; drives the parallax. */
@@ -256,7 +256,7 @@ const level =
   (game) => {
     const chapter = chapters[run.chapter]
     const { renderer, ui, text, panel, rect, follow, snap, shakeCamera } = stage(game, chapter)
-    const { world, canvas } = game
+    const { world } = game
     const input = game.get(Input)
     const sound = game.get(Audio)
     const debug = game.get(Debug)
@@ -369,7 +369,7 @@ const level =
       const stick = pad?.axes[0] ?? 0
       const touches = [...pointers.values()]
       const touch = (fx0: number, fx1: number, fy0: number, fy1: number) =>
-        touches.some((p) => p.x >= fx0 * canvas.width && p.x < fx1 * canvas.width && p.y >= fy0 * canvas.height && p.y < fy1 * canvas.height)
+        touches.some((p) => p.x >= fx0 * game.width && p.x < fx1 * game.width && p.y >= fy0 * game.height && p.y < fy1 * game.height)
       left = keys.has('ArrowLeft') || keys.has('KeyA') || button(14) || stick < -0.4 || touch(0, 1 / 3, 0.5, 1)
       right = keys.has('ArrowRight') || keys.has('KeyD') || button(15) || stick > 0.4 || touch(2 / 3, 1, 0.5, 1)
       down = keys.has('ArrowDown') || keys.has('KeyS') || button(13) || (pad?.axes[1] ?? 0) > 0.5

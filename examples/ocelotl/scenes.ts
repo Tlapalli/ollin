@@ -87,12 +87,12 @@ async function load(game: Game) {
   renderer.screen.add(HUD)
   renderer.screen.add(PANELS)
   /** UI pixels: the HUD is laid out for a 640x360 screen and scaled to the canvas. */
-  const ui = game.canvas.height / 360
+  const ui = game.height / 360
   const text = (value: string, options: TextOptions) =>
     spawnText(game.world, font, value, { z: HUD, align: 'center', ...options, x: (options.x ?? 0) * ui, y: (options.y ?? 0) * ui, size: (options.size ?? 12) * ui })
   /** A dark band behind text, in UI pixels: a Sprite without a texture is a solid rectangle. */
   const panel = (y: number, h: number) =>
-    game.world.spawn([Position, { x: game.canvas.width / 2, y: (y + h / 2) * ui, z: PANELS }], [Sprite, { w: game.canvas.width, h: h * ui, tint: 0x0b0a0c, alpha: 0.6 }])
+    game.world.spawn([Position, { x: game.width / 2, y: (y + h / 2) * ui, z: PANELS }], [Sprite, { w: game.width, h: h * ui, tint: 0x0b0a0c, alpha: 0.6 }])
   return { map, textures, sounds, text, ui, panel }
 }
 
@@ -103,7 +103,7 @@ function camera(game: Game, map: Tilemap, target: () => { x: number; y: number }
   let y = target().y
   let shake = 0
   game.system((dt) => {
-    cam.zoom = game.canvas.height / 300
+    cam.zoom = game.height / 300
     const t = target()
     x += (t.x - x) * Math.min(1, dt * 5)
     y += (t.y - y) * Math.min(1, dt * 5)
@@ -177,7 +177,7 @@ export const battle =
     let cooldown = 0
     let throwing = 0
 
-    // HUD in canvas pixels.
+    // HUD in screen pixels.
     const hearts: Entity[] = []
     const showHp = () => {
       for (const e of hearts.splice(0)) world.despawn(e)

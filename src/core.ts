@@ -29,11 +29,36 @@ export interface GameOptions {
   capacity?: number
   /** Seconds per `fixed` step. Default 1/60. */
   fixedDt?: number
+  /**
+   * The game's size in screen pixels: what the camera shows at zoom 1, and the unit of screen layers, clip rectangles
+   * and the pointer. Size the canvas on the page with CSS (`width: 100%; height: 100%` for the whole window).
+   * - `'auto'`: follows the canvas's size on the page, in CSS pixels.
+   * - `{ width: 1280, height: 720 }`: a fixed size, scaled to fit the canvas and centered, with bars in the
+   *   background color, so the game looks the same on every screen.
+   *
+   * Either way the canvas renders at the screen's full resolution (sharp on HiDPI screens and phones) and follows
+   * resizes and rotations. Leave it out to draw the canvas's own `width` x `height` as they are and size it yourself.
+   */
+  size?: 'auto' | { width: number; height: number }
+}
+
+/** Where the game sits on the canvas: canvas pixel = `x + screen pixel * scale`. */
+export interface Viewport {
+  x: number
+  y: number
+  scale: number
 }
 
 /** The running game: its world, resources, systems, scenes and loop. Created by `createGame`. */
 export interface Game {
   readonly canvas: HTMLCanvasElement
+  /** The game's size in screen pixels (see `GameOptions.size`). Place HUDs and menus with it, not with the canvas. */
+  readonly width: number
+  readonly height: number
+  /** Where the game is drawn on the canvas, in canvas pixels (renderers and overlays use it). */
+  readonly viewport: Readonly<Viewport>
+  /** Converts a point on the page (`clientX`, `clientY` of a mouse or touch event) to screen pixels. */
+  toScreen(clientX: number, clientY: number): { x: number; y: number }
   readonly world: World
   readonly fixedDt: number
   /**
@@ -66,7 +91,7 @@ const MAX_DT = 0.1
  * `const game = await createGame({ canvas, plugins: [webgl2(), input(), audio()] })`, then `game.scene(...)` and `game.start()`.
  */
 export async function createGame(options: GameOptions): Promise<Game> {
-  const { canvas, plugins = [], capacity, fixedDt = 1 / 60 } = options
+  const { canvas, plugins = [], capacity, fixedDt = 1 / 60, size } = options
   const resources = new Map<symbol, unknown>()
   const stages: Record<Stage, System[]> = { fixed: [], physics: [], update: [], render: [] }
   let accumulator = 0
@@ -76,8 +101,50 @@ export async function createGame(options: GameOptions): Promise<Game> {
   let owned: Set<System> | undefined
   let cleanup: (() => void) | void
 
+  const viewport: Viewport = { x: 0, y: 0, scale: 1 }
+  // The canvas's size on the page, in CSS pixels and in device pixels, kept by a ResizeObserver.
+  let css = { w: 0, h: 0 }
+  let device = { w: 0, h: 0 }
+  const measure = (w: number, h: number, dw = Math.round(w * devicePixelRatio), dh = Math.round(h * devicePixelRatio)) => {
+    css = { w, h }
+    device = { w: dw, h: dh }
+  }
+  /** Updates the game size, the canvas resolution and the viewport; runs at the start of every frame. */
+  const fit = () => {
+    const g = game as { width: number; height: number }
+    if (!size) {
+      g.width = canvas.width
+      g.height = canvas.height
+      return
+    }
+    if (canvas.width !== device.w) canvas.width = device.w
+    if (canvas.height !== device.h) canvas.height = device.h
+    if (size === 'auto') {
+      g.width = css.w
+      g.height = css.h
+      viewport.scale = css.w ? device.w / css.w : 1
+      return
+    }
+    // ponytail: any scale, so pixel art can get uneven pixels; snap the scale to whole steps if a game needs a strict grid
+    g.width = size.width
+    g.height = size.height
+    viewport.scale = Math.min(device.w / size.width, device.h / size.height) || 1
+    viewport.x = Math.round((device.w - size.width * viewport.scale) / 2)
+    viewport.y = Math.round((device.h - size.height * viewport.scale) / 2)
+  }
+
   const game: Game = {
     canvas,
+    width: 0,
+    height: 0,
+    viewport,
+    toScreen(clientX, clientY) {
+      const r = canvas.getBoundingClientRect()
+      return {
+        x: (((clientX - r.left) / r.width) * canvas.width - viewport.x) / viewport.scale,
+        y: (((clientY - r.top) / r.height) * canvas.height - viewport.y) / viewport.scale,
+      }
+    },
     world: new World(capacity),
     fixedDt,
     fixedAlpha: 0,
@@ -109,6 +176,7 @@ export async function createGame(options: GameOptions): Promise<Game> {
       cleanup = await scene(game)
     },
     step(dt) {
+      fit()
       accumulator += dt
       while (accumulator >= fixedDt) {
         for (const fn of stages.fixed) fn(fixedDt)
@@ -133,6 +201,30 @@ export async function createGame(options: GameOptions): Promise<Game> {
     },
   }
 
+  if (size) {
+    // A canvas sized only by its width/height attributes would grow each time its resolution is set: pin its CSS size.
+    for (const axis of ['width', 'height'] as const) {
+      const before = canvas.getBoundingClientRect()[axis]
+      canvas[axis] += 1
+      const pinned = canvas.getBoundingClientRect()[axis] !== before
+      canvas[axis] -= 1
+      if (pinned) canvas.style[axis] = `${before}px`
+    }
+    const r = canvas.getBoundingClientRect()
+    measure(r.width, r.height)
+    const observer = new ResizeObserver(([entry]) => {
+      const box = entry.contentBoxSize[0]
+      const pixels = entry.devicePixelContentBoxSize?.[0] // exact device pixels; Safari lacks it and gets the rounded estimate
+      measure(box.inlineSize, box.blockSize, pixels?.inlineSize, pixels?.blockSize)
+    })
+    // Observing device pixels also catches devicePixelRatio changes (zoom, moving to another screen).
+    try {
+      observer.observe(canvas, { box: 'device-pixel-content-box' })
+    } catch {
+      observer.observe(canvas)
+    }
+  }
+  fit()
   for (const plugin of plugins) await plugin(game)
   return game
 }

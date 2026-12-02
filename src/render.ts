@@ -42,7 +42,7 @@ export interface Renderer {
    */
   ySort: Set<number>
   /**
-   * z layers drawn in canvas pixels, ignoring the camera: HUD, score, menus. (0, 0) is the top-left corner.
+   * z layers drawn in screen pixels, ignoring the camera: HUD, score, menus. (0, 0) is the top-left corner.
    * `renderer.screen.add(100)`.
    */
   screen: Set<number>
@@ -53,7 +53,7 @@ export interface Renderer {
    */
   additive: Set<number>
   /**
-   * Clips z layers to a rectangle in canvas pixels ((0, 0) is the top-left corner): scrolling lists, minimaps, windows.
+   * Clips z layers to a rectangle in screen pixels ((0, 0) is the top-left corner): scrolling lists, minimaps, windows.
    * `renderer.clip.set(100, { x: 20, y: 80, w: 300, h: 200 })`; `renderer.clip.delete(100)` removes it.
    */
   clip: Map<number, Clip>
@@ -71,7 +71,7 @@ export interface Renderer {
   readonly stats: { drawCalls: number; sprites: number }
 }
 
-/** A rectangle in canvas pixels, (0, 0) at the top-left corner. */
+/** A rectangle in screen pixels (canvas pixels in `LayerState`), (0, 0) at the top-left corner. */
 export interface Clip {
   x: number
   y: number
@@ -79,7 +79,7 @@ export interface Clip {
   h: number
 }
 
-/** How the draws of one z layer go: canvas-pixel projection, additive blending, and a clip rectangle or null. */
+/** How the draws of one z layer go: screen projection, additive blending, and a clip rectangle in canvas pixels or null. */
 export interface LayerState {
   screen: boolean
   additive: boolean
@@ -165,8 +165,11 @@ export interface Backend<T = unknown, P = unknown> {
   readonly name: Renderer['backend']
   /** Uploads an image with premultiplied alpha. */
   createTexture(source: HTMLImageElement | HTMLCanvasElement, filter: 'linear' | 'nearest'): T
-  /** Starts a frame; `view` maps world space, `screen` canvas pixels, `time` is the particle clock in seconds. */
-  begin(width: number, height: number, view: Float32Array, screen: Float32Array, time: number): void
+  /**
+   * Starts a frame on a `width` x `height` canvas: clears all of it, then draws into `viewport` (canvas pixels, from
+   * the top-left). `view` maps world space, `screen` screen pixels, `time` is the particle clock in seconds.
+   */
+  begin(width: number, height: number, view: Float32Array, screen: Float32Array, time: number, viewport: Clip): void
   /**
    * Uploads the atlas frame table: 2 RGBA texels per frame, (u, v, width, height) of its pixels in the image, then
    * (x, y, width, height) of those pixels inside the untrimmed frame, as fractions of it. Called when an atlas loads.
@@ -339,7 +342,7 @@ export function createRenderer(game: Game, backend: Backend): { restore(next: Ba
   const clip = new Map<number, Clip>()
   const scratch = newBatch()
   const stats = { drawCalls: 0, sprites: 0 }
-  const camera = createCamera(game.canvas.width, game.canvas.height)
+  const camera = createCamera(game.width, game.height)
   // Particle clock: game time, so particles pause with the game.
   // ponytail: f32 birth times lose precision after hours of play (~2 ms at 4.5 h); rebase the clock if sessions run that long
   let time = 0
@@ -689,12 +692,13 @@ export function createRenderer(game: Game, backend: Backend): { restore(next: Ba
       built.sorting = sorting
     }
 
-    const { width, height } = game.canvas
+    const { width, height } = game
+    const { x: vx, y: vy, scale } = game.viewport
     camera.width = width
     camera.height = height
     camera.viewProj(viewProj)
     ortho(screenProj, 0, width, height, 0, -1000, 1000)
-    backend.begin(width, height, viewProj, screenProj, time)
+    backend.begin(game.canvas.width, game.canvas.height, viewProj, screenProj, time, { x: vx, y: vy, w: Math.round(width * scale), h: Math.round(height * scale) })
     const smooth = interpolated.entities.length > 0
     const tiling = tiled.entities.length > 0
     const slicing = sliced.entities.length > 0
@@ -712,7 +716,8 @@ export function createRenderer(game: Game, backend: Backend): { restore(next: Ba
     })
     const live = [...pools.values()].filter((p) => p.until > time)
     for (const zKey of [...new Set([...layers.keys(), ...sortedLayers.keys(), ...live.map((p) => p.z)])].sort((a, b) => a - b)) {
-      backend.layer({ screen: screen.has(zKey), additive: additive.has(zKey), clip: clip.get(zKey) ?? null })
+      const c = clip.get(zKey)
+      backend.layer({ screen: screen.has(zKey), additive: additive.has(zKey), clip: c ? { x: vx + c.x * scale, y: vy + c.y * scale, w: c.w * scale, h: c.h * scale } : null })
       const layer = sortedLayers.get(zKey)
       if (layer) {
         if (layer.count) drawSorted(layer)

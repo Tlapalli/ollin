@@ -79,7 +79,7 @@ function arena(game: Game, floor: number) {
   game.system(() => {
     camera.x = W / 2
     camera.y = H / 2
-    camera.zoom = Math.min(game.canvas.width / W, game.canvas.height / H)
+    camera.zoom = Math.min(game.width / W, game.height / H)
   })
 }
 

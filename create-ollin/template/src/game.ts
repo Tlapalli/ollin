@@ -11,7 +11,7 @@ const Fall = defineComponent({ speed: f32 })
 
 /** A scene sets up a level: it spawns entities and adds systems. `game.scene(play)` starts it again from scratch. */
 export const play: Scene = async (game) => {
-  const { world, canvas } = game
+  const { world } = game
   const input = game.get(Input)
   const renderer = game.get(Renderer)
   const [textures, font] = await Promise.all([
@@ -22,8 +22,8 @@ export const play: Scene = async (game) => {
     }),
     renderer.loadFont({ family: 'ui-monospace, monospace', size: 32, weight: 'bold' }),
   ])
-  const { width, height } = canvas
-  const S = 4 * devicePixelRatio // pixel art scale
+  const { width, height } = game
+  const S = 4 // pixel art scale
 
   // An entity is an id; spawn gives it components. Position + Sprite is all the renderer needs to draw it.
   const xolo = world.spawn(

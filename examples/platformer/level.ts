@@ -4,7 +4,7 @@ import { BodyType, Collider, Physics, RigidBody, Shape } from '../../src/rapier'
 // The level is a scene: everything it spawns and every system it registers goes away when the scene changes
 // or restarts. Edit this file while `npm run dev` runs and the level restarts in place (see main.ts).
 export const level: Scene = async (game) => {
-  const { world, canvas } = game
+  const { world } = game
   const camera = game.get(Camera)
   const { keys, pointers, gamepads } = game.get(Input)
   const physics = game.get(Physics)
@@ -62,12 +62,11 @@ export const level: Scene = async (game) => {
   const total = seeds.length
   let collected = 0
 
-  // HUD in canvas pixels: z 100 is a screen layer, so it ignores the camera.
+  // HUD in screen pixels: z 100 is a screen layer, so it ignores the camera.
   const HUD = 100
   renderer.screen.add(HUD)
-  const scale = devicePixelRatio
-  spawnText(world, font, '← → roll · ↑ or space jump · gamepad and touch too', { x: 16 * scale, y: 12 * scale, z: HUD, size: 14 * scale, tint: 0xf3e6c9, alpha: 0.8 })
-  const score = spawnText(world, font, '', { x: canvas.width - 16 * scale, y: 12 * scale, z: HUD, size: 20 * scale, tint: 0x1f9e9a, align: 'right' })
+  spawnText(world, font, '← → roll · ↑ or space jump · gamepad and touch too', { x: 16, y: 12, z: HUD, size: 14, tint: 0xf3e6c9, alpha: 0.8 })
+  const score = spawnText(world, font, '', { x: game.width - 16, y: 12, z: HUD, size: 20, tint: 0x1f9e9a, align: 'right' })
   const showScore = () => score.set(collected === total ? `all ${total} seeds!` : `seeds ${collected}/${total}`)
   showScore()
 
@@ -88,7 +87,7 @@ export const level: Scene = async (game) => {
     // the middle jumps. Several fingers at once work, e.g. hold right and tap the middle.
     const pad = gamepads.find((p) => p)
     const stick = pad?.axes[0] ?? 0
-    const touch = (from: number, to: number) => [...pointers.values()].some((p) => p.x >= from * canvas.width && p.x < to * canvas.width)
+    const touch = (from: number, to: number) => [...pointers.values()].some((p) => p.x >= from * game.width && p.x < to * game.width)
     const left = keys.has('ArrowLeft') || keys.has('KeyA') || !!pad?.buttons[14]?.pressed || stick < -0.4 || touch(0, 1 / 3)
     const right = keys.has('ArrowRight') || keys.has('KeyD') || !!pad?.buttons[15]?.pressed || stick > 0.4 || touch(2 / 3, 1)
     const jump = keys.has('Space') || keys.has('ArrowUp') || keys.has('KeyW') || !!pad?.buttons[0]?.pressed || touch(1 / 3, 2 / 3)
@@ -128,7 +127,7 @@ export const level: Scene = async (game) => {
 
   // Camera: fit the map height, follow the player horizontally, stay inside the map.
   game.system((dt) => {
-    camera.zoom = canvas.height / map.height
+    camera.zoom = game.height / map.height
     const half = camera.width / 2 / camera.zoom
     const target = Math.min(Math.max(drawnPosition(game, player).x, half), map.width - half)
     camera.x += (target - camera.x) * Math.min(1, dt * 6)
