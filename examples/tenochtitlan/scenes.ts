@@ -6,7 +6,6 @@ import {
   Camera,
   Debug,
   defineComponent,
-  drawnPosition,
   ease,
   every,
   f32,
@@ -164,43 +163,49 @@ function stage(game: Game, chapter: Chapter) {
   const rect = (x: number, y: number, w: number, h: number, tint: number, alpha = 1, z = PANELS) =>
     world.spawn([Position, { x: (x + w / 2) * ui, y: (y + h / 2) * ui, z }], [Sprite, { w: w * ui, h: h * ui, tint, alpha }])
 
-  // Parallax: one Tiling sprite per layer, kept on the camera; its pattern scrolls slower than the world.
+  // Parallax: one Tiling sprite per layer on a screen layer, so it never lags the camera; its pattern scrolls slower
+  // than the world. Sizes are in world pixels times the zoom that fits the map's height to the screen; `iw` is each
+  // image's width (each image is as tall as its layer).
   const camera = game.get(Camera)
   const layers = [
-    { texture: assets.sky, z: SKY, speed: 0.04, top: 0, h: 240, tint: chapter.light.sky },
-    { texture: assets.volcanoes, z: VOLCANOES, speed: 0.12, top: 40, h: 120, tint: chapter.light.far },
-    { texture: assets.lake, z: LAKE, speed: 0.25, top: 152, h: 48, tint: chapter.light.far },
-    { texture: assets.city, z: CITY, speed: 0.45, top: 60, h: 140, tint: chapter.light.city },
-  ].map((l) => ({ ...l, e: world.spawn([Position, { y: l.top + l.h / 2, z: l.z }], [Sprite, { h: l.h, texture: l.texture, tint: l.tint }], [Tiling]) }))
-  let shake = 0
-  let width = 0
-  const halfView = () => {
-    camera.zoom = game.height / VIEW_H
-    return camera.width / 2 / camera.zoom
-  }
-  /** Follows a target horizontally inside [0, width]; drives the parallax. */
-  const follow = (target: () => number, mapWidth: number) => {
-    width = mapWidth
-    game.system((dt) => {
-      const hw = halfView()
-      const goal = Math.min(Math.max(target(), hw), width - hw)
-      camera.x += (goal - camera.x) * Math.min(1, dt * 8)
-      camera.x = Math.min(Math.max(camera.x, hw), width - hw)
-      shake = Math.max(0, shake - dt * 30)
-      camera.y = VIEW_H / 2 + (Math.random() - 0.5) * shake
-      for (const l of layers) {
-        Position.x[l.e] = camera.x
-        Sprite.w[l.e] = hw * 2 + 2
-        Tiling.x[l.e] = -camera.x * l.speed
-      }
-    })
-  }
-  const snap = (x: number) => {
-    const hw = halfView()
-    camera.x = Math.min(Math.max(x, hw), width - hw)
+    { texture: assets.sky, iw: 32, z: SKY, speed: 0.04, top: 0, h: 240, tint: chapter.light.sky },
+    { texture: assets.volcanoes, iw: 512, z: VOLCANOES, speed: 0.12, top: 40, h: 120, tint: chapter.light.far },
+    { texture: assets.lake, iw: 256, z: LAKE, speed: 0.25, top: 152, h: 48, tint: chapter.light.far },
+    { texture: assets.city, iw: 512, z: CITY, speed: 0.45, top: 60, h: 140, tint: chapter.light.city },
+  ].map((l) => ({ ...l, e: world.spawn([Position, { z: l.z }], [Sprite, { texture: l.texture, tint: l.tint }], [Tiling]) }))
+  for (const l of layers) renderer.screen.add(l.z)
+  const fit = () => (camera.zoom = game.height / VIEW_H)
+  fit()
+  game.system(() => {
+    const zoom = fit()
+    for (const l of layers) {
+      Position.x[l.e] = game.width / 2
+      Position.y[l.e] = (l.top + l.h / 2) * zoom
+      Sprite.w[l.e] = game.width
+      Sprite.h[l.e] = l.h * zoom
+      Tiling.w[l.e] = l.iw * zoom
+      Tiling.h[l.e] = l.h * zoom
+      Tiling.x[l.e] = -camera.x * l.speed * zoom
+    }
+  })
+  /** Title and story screens: the view drifts right on its own. The camera outlives scenes, so each one sets it up. */
+  const pan = (from: number, speed: number) => {
+    camera.follow(null)
+    camera.bounds = null
     camera.y = VIEW_H / 2
+    let t = 0
+    game.system((dt) => (camera.x = from + (t += dt) * speed))
   }
-  return { renderer, ui, text, panel, rect, follow, snap, shakeCamera: (amount: number) => (shake = Math.max(shake, amount)) }
+  /** Levels: the camera trails the player and stays inside the map; the map is exactly as tall as the view. */
+  const follow = (player: Entity, x: number, mapWidth: number) => {
+    camera.bounds = { x: 0, y: 0, width: mapWidth, height: VIEW_H }
+    camera.x = x
+    camera.y = VIEW_H / 2
+    camera.follow(player, { lerp: 0.13 })
+  }
+  /** Shakes by up to half `amount` world pixels, fading out at 30 px per second as before. */
+  const shakeCamera = (amount: number) => camera.shake((amount / 2) * camera.zoom, amount / 30)
+  return { renderer, ui, text, panel, rect, pan, follow, shakeCamera }
 }
 
 /** The intro of a chapter: its parallax with a narration panel. */
@@ -208,12 +213,9 @@ const card =
   (run: Run): Scene =>
   (game) => {
     const chapter = chapters[run.chapter]
-    const { text, panel, follow, snap } = stage(game, chapter)
+    const { text, panel, pan } = stage(game, chapter)
     const input = game.get(Input)
-    let t = 0
-    game.system((dt) => (t += dt))
-    follow(() => 300 + t * 20, 100000)
-    snap(300)
+    pan(300, 20)
     panel(110, 60, 420, 220)
     text(chapter.date.toUpperCase(), { x: 320, y: 82, size: 10, tint: 0x7a1f1b })
     text(chapter.name, { x: 320, y: 98, size: 24, tint: 0xb5302a })
@@ -229,12 +231,9 @@ const card =
   }
 
 export const title: Scene = (game) => {
-  const { text, rect, follow, snap } = stage(game, chapters[0])
+  const { text, rect, pan } = stage(game, chapters[0])
   const input = game.get(Input)
-  let t = 0
-  game.system((dt) => (t += dt))
-  follow(() => 300 + t * 25, 100000)
-  snap(300)
+  pan(300, 25)
   rect(0, 70, 640, 116, 0x0b0a0c, 0.6)
   text('TENOCHTITLAN', { x: 320, y: 82, size: 48, tint: 0xf3e6c9 })
   text('1519 – 1520', { x: 320, y: 140, size: 14, tint: 0xf2c14e })
@@ -255,7 +254,7 @@ const level =
   (run: Run): Scene =>
   (game) => {
     const chapter = chapters[run.chapter]
-    const { renderer, ui, text, panel, rect, follow, snap, shakeCamera } = stage(game, chapter)
+    const { renderer, ui, text, panel, rect, follow, shakeCamera } = stage(game, chapter)
     const { world } = game
     const input = game.get(Input)
     const sound = game.get(Audio)
@@ -350,8 +349,7 @@ const level =
       hintText.set(String(prop(h, 'text')))
     }
 
-    follow(() => drawnPosition(game, player).x, map.width)
-    snap(start.x)
+    follow(player, start.x, map.width)
 
     // --- Input: sampled every frame in update, consumed by the fixed-step physics ------------------------------------------
     let left = false
@@ -854,12 +852,9 @@ export const chapter = (index: number) => level({ chapter: index, lives: 3, scor
 export const end =
   (won: boolean, run: Run): Scene =>
   (game) => {
-    const { text, panel, follow, snap } = stage(game, chapters[won ? 3 : run.chapter])
+    const { text, panel, pan } = stage(game, chapters[won ? 3 : run.chapter])
     const input = game.get(Input)
-    let t = 0
-    game.system((dt) => (t += dt))
-    follow(() => 300 + t * 15, 100000)
-    snap(300)
+    pan(300, 15)
     panel(110, 40, 420, 250)
     text(won ? 'The night of 30 June 1520' : 'Tenochtitlan endures', { x: 320, y: 62, size: 18, tint: 0xb5302a })
     text(won ? EPILOGUE : 'You fell, but the city fights on. Take up the macuahuitl again.', { x: 136, y: 96, size: 10, tint: 0x141016, align: 'left', maxWidth: 368 })
