@@ -77,6 +77,8 @@ export interface Game {
    * `import.meta.hot?.accept('./level', (m) => m && game.scene(m.level))`
    */
   scene(scene: Scene): Promise<void>
+  /** Runs the current scene again from scratch, like calling `game.scene` with it. Does nothing before the first scene. */
+  restart(): Promise<void>
   /** Advances one frame manually; useful in tests and environments without requestAnimationFrame. */
   step(dt: number): void
   start(): void
@@ -100,6 +102,7 @@ export async function createGame(options: GameOptions): Promise<Game> {
   // Systems registered while a scene is active belong to it and are removed when the scene changes.
   let owned: Set<System> | undefined
   let cleanup: (() => void) | void
+  let current: Scene | undefined
 
   const viewport: Viewport = { x: 0, y: 0, scale: 1 }
   // The canvas's size on the page, in CSS pixels and in device pixels, kept by a ResizeObserver.
@@ -165,6 +168,7 @@ export async function createGame(options: GameOptions): Promise<Game> {
     // ponytail: a scene whose setup is still awaiting when the next switch starts will register into the new one;
     // add a scene generation check if quick successive switches (double saves under HMR) cause trouble
     async scene(scene) {
+      current = scene
       if (owned) {
         const old = owned
         // New arrays rather than splicing, so a stage that is iterating right now finishes safely.
@@ -175,6 +179,7 @@ export async function createGame(options: GameOptions): Promise<Game> {
       owned = new Set()
       cleanup = await scene(game)
     },
+    restart: () => (current ? game.scene(current) : Promise.resolve()),
     step(dt) {
       fit()
       accumulator += dt

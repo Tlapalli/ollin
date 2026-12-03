@@ -259,6 +259,11 @@ export interface TilemapAsset {
   readonly tilesets: LoadedTileset[]
   /** Spawns the map's tiles into the world (see `spawnTilemap`); call it in each scene, after `game.scene` cleared the world. */
   spawn(options?: { z?: number }): Tilemap
+  /**
+   * Fetches the map and its tilesets again; the next `spawn` uses them. The `ollin()` Vite plugin does this for you
+   * when you save a map in Tiled during development, then restarts the scene.
+   */
+  reload(): Promise<void>
 }
 
 /**
@@ -269,32 +274,53 @@ export interface TilemapAsset {
  */
 export async function loadTilemap(game: Game, url: string, options?: { z?: number }): Promise<TilemapAsset> {
   const mapUrl = new URL(url, globalThis.location?.href)
-  const map: TiledMap = await (await fetch(mapUrl)).json()
   const renderer = game.get(Renderer)
+  // no-cache revalidates, so a reload sees the file just saved in Tiled.
+  const read = async (init?: RequestInit) => {
+    const map: TiledMap = await (await fetch(mapUrl, init)).json()
 
-  const tilesets = await Promise.all(
-    map.tilesets.map(async (ref): Promise<LoadedTileset> => {
-      let tileset = ref
-      let base = mapUrl
-      if (ref.source) {
-        if (!ref.source.endsWith('.tsj') && !ref.source.endsWith('.json'))
-          throw new Error(`Tiled: external tileset "${ref.source}" must be JSON (.tsj); export it as JSON or embed it in the map`)
-        base = new URL(ref.source, mapUrl)
-        tileset = { ...(await (await fetch(base)).json()), firstgid: ref.firstgid }
-      }
-      if (!tileset.image) throw new Error('Tiled: image collection tilesets are not supported')
-      const tileWidth = tileset.tilewidth ?? map.tilewidth
-      const tileHeight = tileset.tileheight ?? map.tileheight
-      const texture = await renderer.loadTexture(new URL(tileset.image, base).href, {
-        frameWidth: tileWidth,
-        frameHeight: tileHeight,
-        margin: tileset.margin,
-        spacing: tileset.spacing,
-        filter: 'nearest',
-      })
-      return { firstgid: ref.firstgid, texture, tileWidth, tileHeight }
-    }),
-  )
+    const tilesets = await Promise.all(
+      map.tilesets.map(async (ref): Promise<LoadedTileset> => {
+        let tileset = ref
+        let base = mapUrl
+        if (ref.source) {
+          if (!ref.source.endsWith('.tsj') && !ref.source.endsWith('.json'))
+            throw new Error(`Tiled: external tileset "${ref.source}" must be JSON (.tsj); export it as JSON or embed it in the map`)
+          base = new URL(ref.source, mapUrl)
+          tileset = { ...(await (await fetch(base, init)).json()), firstgid: ref.firstgid }
+        }
+        if (!tileset.image) throw new Error('Tiled: image collection tilesets are not supported')
+        const tileWidth = tileset.tilewidth ?? map.tilewidth
+        const tileHeight = tileset.tileheight ?? map.tileheight
+        const texture = await renderer.loadTexture(new URL(tileset.image, base).href, {
+          frameWidth: tileWidth,
+          frameHeight: tileHeight,
+          margin: tileset.margin,
+          spacing: tileset.spacing,
+          filter: 'nearest',
+        })
+        return { firstgid: ref.firstgid, texture, tileWidth, tileHeight }
+      }),
+    )
 
-  return { map, tilesets, spawn: (spawnOptions = options) => spawnTilemap(game, map, tilesets, spawnOptions) }
+    return { map, tilesets }
+  }
+  const asset: TilemapAsset = {
+    ...(await read()),
+    spawn: (spawnOptions = options) => spawnTilemap(game, asset.map, asset.tilesets, spawnOptions),
+    reload: async () => void Object.assign(asset, await read({ cache: 'no-cache' })),
+  }
+  liveMaps.add({ game, asset })
+  live.__ollinTilemapsChanged ??= reloadMaps
+  return asset
+}
+
+// Live map editing: the ollin() Vite plugin calls this hook (dev server only) when a .tmj or .tsj file changes. Every
+// loaded map fetches itself again and each game restarts its scene, so the edit shows without reloading the page.
+// ponytail: reloads every map, not just the one saved, and a changed tileset image keeps its cached texture.
+const liveMaps = new Set<{ game: Game; asset: TilemapAsset }>()
+const live = globalThis as { __ollinTilemapsChanged?: () => Promise<void> }
+const reloadMaps = async () => {
+  await Promise.all([...liveMaps].map(({ asset }) => asset.reload()))
+  for (const game of new Set([...liveMaps].map((m) => m.game))) await game.restart()
 }

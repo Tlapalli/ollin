@@ -141,6 +141,20 @@ describe('createGame', () => {
     game.step(0)
     expect(log).toEqual(['cleanup a', 'plugin', 'b'])
   })
+
+  it('restarts the current scene from scratch, and does nothing before the first one', async () => {
+    const game = await createGame({ canvas: {} as HTMLCanvasElement })
+    await game.restart()
+    let runs = 0
+    let cleanups = 0
+    await game.scene((g) => {
+      runs++
+      g.world.spawn()
+      return () => cleanups++
+    })
+    await game.restart()
+    expect([runs, cleanups, game.world.count]).toEqual([2, 1, 1])
+  })
 })
 
 describe('size', () => {
