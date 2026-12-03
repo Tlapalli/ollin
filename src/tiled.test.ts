@@ -26,6 +26,31 @@ const map: TiledMap = {
 }
 
 describe('spawnTilemap', () => {
+  it('passes a group\'s offset and visibility down to its layers, and takes any layer name', () => {
+    const world = new World()
+    const grouped: TiledMap = {
+      ...map,
+      layers: [
+        {
+          type: 'group', name: 'deco', visible: false, offsetx: 100, offsety: 10,
+          layers: [{ type: 'tilelayer', name: 'constructor', offsetx: 1, width: 3, data: [1, 0, 0, 0, 0, 0] }],
+        },
+      ],
+    }
+    const result = spawnTilemap({ world } as Game, grouped, [{ firstgid: 1, texture: 100 }])
+    const name: string = 'constructor'
+    const [tile] = result.layers[name]
+    expect([Position.x[tile], Position.y[tile], world.has(tile, Sprite)]).toEqual([8 + 101, 8 + 10, false])
+    expect(result.tileAt('constructor', 8 + 101, 8 + 10)).toBe(tile)
+  })
+
+  it('checks every layer before spawning, so a bad one leaves nothing behind', () => {
+    const world = new World()
+    const bad: TiledMap = { ...map, layers: [map.layers[0], { type: 'tilelayer', name: 'zipped', width: 3, data: 'eJz=', encoding: 'base64' }] }
+    expect(() => spawnTilemap({ world } as Game, bad, [{ firstgid: 1, texture: 100 }])).toThrow('CSV')
+    expect(world.count).toBe(0)
+  })
+
   it('spawns tiles centered in their cells with frames per tileset and z per layer', () => {
     const world = new World()
     const result = spawnTilemap({ world } as Game, map, [

@@ -178,14 +178,16 @@ export const webgpu =
     const adapter = await navigator.gpu?.requestAdapter()
     if (!adapter) return webgl2(options)(game)
     const background = clearColor(options.background)
-    const device = await adapter.requestDevice()
+    // An adapter that cannot make a device (blocklisted driver, limits) falls back too, before the canvas is claimed.
+    const device = await adapter.requestDevice().catch(() => null)
+    if (!device) return webgl2(options)(game)
     const renderer = createRenderer(game, webgpuBackend(game.canvas, device, background), options)
     // Driver resets and GPU switches lose the device. An adapter makes one device only, so ask for a new adapter, then
     // a new backend uploads every texture again.
     const watch = (device: GPUDevice) =>
       device.lost.then(async (info) => {
         if (info.reason === 'destroyed') return
-        const device = await (await navigator.gpu.requestAdapter())?.requestDevice()
+        const device = await (await navigator.gpu.requestAdapter().catch(() => null))?.requestDevice().catch(() => null)
         if (!device) return console.error(`Ollin: the GPU device was lost (${info.message}) and no new one is available`)
         renderer.restore(webgpuBackend(game.canvas, device, background))
         watch(device)

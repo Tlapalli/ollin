@@ -19,7 +19,7 @@ export interface TiledMap {
 export type TiledLayer =
   | { type: 'tilelayer'; name: string; visible?: boolean; offsetx?: number; offsety?: number; width: number; data: number[] | string; encoding?: string }
   | { type: 'objectgroup'; name: string; offsetx?: number; offsety?: number; objects: TiledRawObject[] }
-  | { type: 'group'; name: string; layers: TiledLayer[] }
+  | { type: 'group'; name: string; visible?: boolean; offsetx?: number; offsety?: number; layers: TiledLayer[] }
   | { type: 'imagelayer'; name: string }
 
 /** A tileset reference in a Tiled JSON map. */
@@ -194,18 +194,23 @@ export function spawnTilemap(game: Game, map: TiledMap, tilesets: LoadedTileset[
     return blocked
   }
   const size = iso ? { width: ((map.width + map.height) * tw) / 2, height: ((map.width + map.height) * th) / 2 } : { width: map.width * tw, height: map.height * th }
-  const result: Tilemap = { ...size, tileWidth: tw, tileHeight: th, cols: map.width, rows: map.height, layers: {}, objects: [], tileAt, cellAt, cellCenter, moveAndCollide }
+  const result: Tilemap = { ...size, tileWidth: tw, tileHeight: th, cols: map.width, rows: map.height, layers: Object.create(null), objects: [], tileAt, cellAt, cellCenter, moveAndCollide }
   /** Bottom-center of a cell in pixels. */
   const cellBottom = (col: number, row: number) =>
     iso ? { x: (col - row) * (tw / 2) + originX, y: (col + row + 2) * (th / 2) } : { x: col * tw + tw / 2, y: (row + 1) * th }
   let index = 0
 
-  const visit = (layer: TiledLayer) => {
-    if (layer.type === 'group') return layer.layers.forEach(visit)
+  // Groups pass their offset and visibility down to their layers, like Tiled draws them.
+  type Inherited = { ox: number; oy: number; visible: boolean }
+  const visit = (layer: TiledLayer, parent: Inherited) => {
     if (layer.type === 'imagelayer') return
+    const ox = parent.ox + (layer.offsetx ?? 0)
+    const oy = parent.oy + (layer.offsety ?? 0)
+    if (layer.type === 'group') {
+      const inherited = { ox, oy, visible: parent.visible && layer.visible !== false }
+      return layer.layers.forEach((child) => visit(child, inherited))
+    }
     const z = baseZ + index++
-    const ox = layer.offsetx ?? 0
-    const oy = layer.offsety ?? 0
 
     if (layer.type === 'objectgroup') {
       for (const o of layer.objects) {
@@ -218,7 +223,7 @@ export function spawnTilemap(game: Game, map: TiledMap, tilesets: LoadedTileset[
       return
     }
 
-    if (!Array.isArray(layer.data)) throw new Error(`Tiled: layer "${layer.name}" uses ${layer.encoding} encoding; save the map with CSV layer format`)
+    const data = layer.data as number[] // checked before spawning
     const entities = (result.layers[layer.name] ??= [])
     let grid = grids.get(layer.name)
     if (!grid) {
@@ -226,7 +231,7 @@ export function spawnTilemap(game: Game, map: TiledMap, tilesets: LoadedTileset[
       grids.set(layer.name, grid)
     }
     const { cells, generations } = grid
-    layer.data.forEach((raw, i) => {
+    data.forEach((raw, i) => {
       const gid = raw & GID_MASK
       if (!gid) return
       const tileset = sorted.find((t) => t.firstgid <= gid)
@@ -237,7 +242,7 @@ export function spawnTilemap(game: Game, map: TiledMap, tilesets: LoadedTileset[
       const x = bottom.x + ox
       const y = bottom.y - h / 2 + oy
       const e =
-        layer.visible === false
+        !parent.visible || layer.visible === false
           ? world.spawn([Position, { x, y, z }])
           : world.spawn(
               [Position, { x, y, z }],
@@ -249,7 +254,14 @@ export function spawnTilemap(game: Game, map: TiledMap, tilesets: LoadedTileset[
     })
   }
 
-  map.layers.forEach(visit)
+  // Check every tile layer before spawning anything, so a bad layer never leaves half a map in the world.
+  const check = (layer: TiledLayer): void => {
+    if (layer.type === 'group') return layer.layers.forEach(check)
+    if (layer.type === 'tilelayer' && !Array.isArray(layer.data))
+      throw new Error(`Tiled: layer "${layer.name}" uses ${layer.encoding} encoding; save the map with CSV layer format`)
+  }
+  map.layers.forEach(check)
+  map.layers.forEach((layer) => visit(layer, { ox: 0, oy: 0, visible: true }))
   return result
 }
 
@@ -264,6 +276,12 @@ export interface TilemapAsset {
    * when you save a map in Tiled during development, then restarts the scene.
    */
   reload(): Promise<void>
+}
+
+const json = async (url: URL, init?: RequestInit) => {
+  const response = await fetch(url, init)
+  if (!response.ok) throw new Error(`Tiled: could not load ${url.href} (HTTP ${response.status})`)
+  return response.json()
 }
 
 /**
@@ -287,7 +305,7 @@ export async function loadTilemap(game: Game, url: string, options?: { z?: numbe
           if (!ref.source.endsWith('.tsj') && !ref.source.endsWith('.json'))
             throw new Error(`Tiled: external tileset "${ref.source}" must be JSON (.tsj); export it as JSON or embed it in the map`)
           base = new URL(ref.source, mapUrl)
-          tileset = { ...(await (await fetch(base, init)).json()), firstgid: ref.firstgid }
+          tileset = { ...(await json(base, init)), firstgid: ref.firstgid }
         }
         if (!tileset.image) throw new Error('Tiled: image collection tilesets are not supported')
         const tileWidth = tileset.tilewidth ?? map.tilewidth

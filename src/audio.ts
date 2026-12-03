@@ -71,24 +71,32 @@ export const audio = (): Plugin => (game) => {
   /** Streamed tracks, paused with the page. */
   const tracks = new Set<HTMLAudioElement>()
 
+  // A blocked play() (no gesture yet) rejects; unlock retries it on the first gesture.
+  const start = (t: HTMLAudioElement) => void t.play().catch(() => {})
+  // Suspend and resume one after another, so a quick hide and show never ends suspended.
+  let power = Promise.resolve()
+  const set = (on: boolean) => (power = power.then(() => (on ? context.resume() : context.suspend())).catch(() => {}))
   // Browsers keep the context suspended until the first user gesture.
   const unlock = () => {
-    for (const t of tracks) if (t.paused && !document.hidden) void t.play().catch(() => {})
-    if (context.state !== 'suspended') return
-    void context.resume()
+    if (document.hidden) return
+    for (const t of tracks) if (t.paused) start(t)
+    if (context.state === 'suspended' && !muted) set(true)
   }
   for (const type of ['pointerdown', 'keydown', 'touchend']) addEventListener(type, unlock)
-  // Silence a hidden tab (music would play on in the background) and resume where it was when it comes back.
+  // Silence a hidden tab (music would play on in the background) and resume where it was when it comes back. Every
+  // track still in `tracks` should be playing, including one started while the page was hidden.
   let muted = false
+  let wasRunning = false
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden && context.state === 'running') {
+    if (document.hidden) {
+      if (!muted) wasRunning = context.state === 'running'
       muted = true
-      void context.suspend()
+      set(false)
       for (const t of tracks) t.pause()
-    } else if (!document.hidden && muted) {
+    } else {
       muted = false
-      void context.resume()
-      for (const t of tracks) void t.play()
+      if (wasRunning) set(true)
+      for (const t of tracks) start(t)
     }
   })
 
@@ -142,15 +150,22 @@ export const audio = (): Plugin => (game) => {
       track.loop = loop
       const level = context.createGain()
       level.gain.value = volume
-      context.createMediaElementSource(track).connect(level).connect(music)
+      const source = context.createMediaElementSource(track)
+      source.connect(level).connect(music)
       tracks.add(track)
-      track.addEventListener('ended', () => tracks.delete(track))
-      // Before the first gesture the browser blocks it; `unlock` starts it then.
-      if (!document.hidden) void track.play().catch(() => {})
-      return () => {
+      // Stopping and ending release the same things: the audio graph nodes and the download.
+      const end = () => {
+        if (!tracks.delete(track)) return
         track.pause()
-        tracks.delete(track)
+        source.disconnect()
+        level.disconnect()
+        track.removeAttribute('src')
+        track.load()
       }
+      track.addEventListener('ended', end)
+      // Before the first gesture the browser blocks it; `unlock` starts it then. While hidden it waits for the page.
+      if (!document.hidden) start(track)
+      return end
     },
   })
 }
