@@ -11,7 +11,7 @@ test('pick finds the topmost sprite under a point, in screen space for screen la
   const hud = world.spawn([Position, { x: 10, y: 10, z: 100 }], [Sprite, { w: 20, h: 20 }])
   const all = world.query(Position, Sprite).entities
   const screen = new Set([100])
-  const at = (sx: number, sy: number, wx = sx, wy = sy) => pick(all, sx, sy, { x: wx, y: wy }, screen)
+  const at = (sx: number, sy: number, wx = sx, wy = sy) => pick(all, sx, sy, { x: wx, y: wy }, { screen })
 
   expect(at(105, 100)).toBe(front)
   expect(at(85, 100)).toBe(back)

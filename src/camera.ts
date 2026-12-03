@@ -1,6 +1,6 @@
 import { drawnPosition, Position } from './components'
 import { token, type Game } from './core'
-import type { Entity } from './ecs'
+import type { Entity, World } from './ecs'
 import { ortho, type Mat4 } from './math'
 
 /** A world rectangle, for `camera.bounds`. */
@@ -58,7 +58,7 @@ export interface Camera {
 export const Camera = token<Camera>('Camera')
 
 /** A camera centered on a `width` x `height` canvas at zoom 1. The renderer creates one for you. */
-export function createCamera(width: number, height: number): Camera {
+export function createCamera(width: number, height: number, world?: World): Camera {
   let target: { e: Entity; generation: number; lerp: number; deadzone: { width: number; height: number } } | null = null
   let shake = { intensity: 0, duration: 0, left: 0 }
   let ox = 0
@@ -71,7 +71,8 @@ export function createCamera(width: number, height: number): Camera {
     height,
     bounds: null,
     follow(e, options = {}) {
-      target = e === null ? null : { e, generation: -1, lerp: options.lerp ?? 1, deadzone: options.deadzone ?? { width: 0, height: 0 } }
+      // The generation is taken now, so an entity despawned before the next frame (its id recycled) is never followed.
+      target = e === null ? null : { e, generation: world ? world.generation(e) : -1, lerp: options.lerp ?? 1, deadzone: options.deadzone ?? { width: 0, height: 0 } }
     },
     shake(intensity, duration = 0.3) {
       shake = { intensity, duration, left: duration }

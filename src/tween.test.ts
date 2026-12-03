@@ -50,6 +50,15 @@ test('after fires once, every repeats, both end with the scene', async () => {
   expect(log.length).toBe(4)
 })
 
+test('every rejects a zero interval and stops catching up as soon as it is cancelled', async () => {
+  const game = await newGame()
+  expect(() => every(game, 0, () => {})).toThrow('positive')
+  let calls = 0
+  const cancel = every(game, 0.1, () => ++calls === 2 && cancel())
+  game.step(1) // ten intervals are due in this frame
+  expect(calls).toBe(2)
+})
+
 test('mixColor blends channels', () => {
   expect(mixColor(0x000000, 0xff8040, 0.5)).toBe(0x804020)
   expect(mixColor(0x123456, 0xabcdef, 0)).toBe(0x123456)

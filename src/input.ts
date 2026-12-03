@@ -47,6 +47,7 @@ export const input = (): Plugin => (game) => {
   // events, so forget everything held when it leaves.
   const forget = () => {
     state.keys.clear()
+    state.pressed.clear() // a key that went down just before leaving must not fire on the first frame back
     state.pointers.clear()
     state.pointer.down = false
   }
@@ -68,20 +69,29 @@ export const input = (): Plugin => (game) => {
     if (state.pointers.has(e.pointerId)) state.pointers.set(e.pointerId, p)
   })
   canvas.addEventListener('pointerdown', (e) => {
+    // Capture keeps a drag's moves and its release coming to the canvas after the pointer leaves it.
+    canvas.setPointerCapture?.(e.pointerId)
     state.pointers.set(e.pointerId, toCanvas(e))
     state.pointer.down = true
     state.pressed.add('Pointer')
   })
   addEventListener('pointerup', release)
   addEventListener('pointercancel', release)
+  canvas.addEventListener('lostpointercapture', release)
 
   // Plugin systems run before the game's, so the pads are fresh for every update system.
-  let held = new Set<number>()
+  // Held buttons per pad ('pad:button'), so a press on one pad shows even while another pad holds the same button.
+  let held = new Set<string>()
   game.system(() => {
     state.gamepads = navigator.getGamepads?.() ?? []
-    const now = new Set<number>()
-    for (const pad of state.gamepads) pad?.buttons.forEach((b, i) => b.pressed && now.add(i))
-    for (const i of now) if (!held.has(i)) state.pressed.add(`Button${i}`)
+    const now = new Set<string>()
+    state.gamepads.forEach((pad, p) =>
+      pad?.buttons.forEach((b, i) => {
+        if (!b.pressed) return
+        now.add(`${p}:${i}`)
+        if (!held.has(`${p}:${i}`)) state.pressed.add(`Button${i}`)
+      }),
+    )
     held = now
   })
   game.system(() => state.pressed.clear(), 'render')

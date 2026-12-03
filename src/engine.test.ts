@@ -222,6 +222,14 @@ it('a hidden tab resumes from where it left instead of jumping ahead', async () 
   expect(steps).toEqual([0, 0.016, 0, 0.016])
 })
 
+it('rejects a fixed step or a frame delta that would hang the loop', async () => {
+  await expect(createGame({ canvas: {} as HTMLCanvasElement, fixedDt: 0 })).rejects.toThrow('fixedDt')
+  const game = await createGame({ canvas: {} as HTMLCanvasElement })
+  expect(() => game.step(Infinity)).toThrow('dt')
+  expect(() => game.step(-1)).toThrow('dt')
+  expect(() => game.step(NaN)).toThrow('dt')
+})
+
 it('scene switches run in order: a slow scene never registers into the next one', async () => {
   const game = await createGame({ canvas: {} as HTMLCanvasElement })
   const log: string[] = []

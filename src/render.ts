@@ -354,7 +354,7 @@ export function createRenderer(game: Game, backend: Backend, options: RendererOp
   const clip = new Map<number, Clip>()
   const scratch = newBatch()
   const stats = { drawCalls: 0, sprites: 0 }
-  const camera = createCamera(game.width, game.height)
+  const camera = createCamera(game.width, game.height, game.world)
   // Particle clock: game time, so particles pause with the game.
   // ponytail: f32 birth times lose precision after hours of play (~2 ms at 4.5 h); rebase the clock if sessions run that long
   let time = 0
@@ -789,22 +789,52 @@ export function createRenderer(game: Game, backend: Backend, options: RendererOp
 /**
  * The topmost sprite under a point in screen pixels (`Input.pointer` uses them), or -1: buttons, clicking units,
  * dragging things. Sprites on `renderer.screen` layers are hit in screen pixels, the rest through the camera. Hits the
- * sprite's box (placed by `Anchor`) or a `Circle`'s ellipse, ignoring rotation; transparent pixels count.
+ * sprite's box (placed by `Anchor`) or a `Circle`'s ellipse where it is drawn (interpolated, inside its layer's
+ * `clip`), ignoring rotation; transparent pixels count. Among overlapping sprites it returns the one drawn on top.
  * `const e = entityAt(game, input.pointer.x, input.pointer.y)`
  */
 export function entityAt(game: Game, x: number, y: number): Entity {
+  const renderer = game.get(Renderer)
   const world = game.get(Camera).toWorld(x, y)
-  return pick(game.world.query(Position, Sprite).entities, x, y, world, game.get(Renderer).screen)
+  return pick(game.world.query(Position, Sprite).entities, x, y, world, renderer, game.fixedAlpha)
 }
 
-/** @internal The topmost of `entities` under a point: screen layers at (sx, sy), the rest at `world`. Higher z wins, then the later one. */
-export function pick(entities: readonly Entity[], sx: number, sy: number, world: { x: number; y: number }, screen: ReadonlySet<number>): Entity {
+/**
+ * @internal The topmost of `entities` under a point: screen layers at (sx, sy), the rest at `world`. "Topmost" follows
+ * the draw order: higher z; then, on a y-sorted layer, the lower bottom edge; else the higher texture id; then the later
+ * one in the query (ties on a sorted layer keep last frame's order when drawn, which this approximates).
+ */
+export function pick(
+  entities: readonly Entity[],
+  sx: number,
+  sy: number,
+  world: { x: number; y: number },
+  layers: { screen: ReadonlySet<number>; ySort?: ReadonlySet<number>; clip?: ReadonlyMap<number, Clip> },
+  fixedAlpha = 1,
+): Entity {
   const { z } = Position
+  const { texture, h } = Sprite
+  const { screen, ySort, clip } = layers
+  const blending = presence(Interpolate)
+  const hasAnchor = presence(Anchor)
+  const bottom = (e: Entity) => Math.round((Position.y[e] + (hasAnchor[e] ? h[e] * (1 - Anchor.y[e]) : h[e] / 2)) * 16)
+  const above = (a: Entity, b: Entity) =>
+    z[a] !== z[b] ? z[a] > z[b] : ySort?.has(z[a]) ? bottom(a) >= bottom(b) : texture[a] >= texture[b]
   let best = -1
   // ponytail: linear scan over every sprite per call, fine for clicks; add a spatial grid for per-frame hover over 10k+
   for (const e of entities) {
+    if (best >= 0 && !above(e, best)) continue
+    const c = clip?.get(z[e])
+    if (c && (sx < c.x || sx >= c.x + c.w || sy < c.y || sy >= c.y + c.h)) continue
     const at = screen.has(z[e])
-    if ((best < 0 || z[e] >= z[best]) && contains(e, at ? sx : world.x, at ? sy : world.y)) best = e
+    let px = at ? sx : world.x
+    let py = at ? sy : world.y
+    if (blending[e] && Interpolate.ready[e]) {
+      // Drawn between the last two fixed ticks: test the point against where the sprite is on screen.
+      px -= (Interpolate.x[e] - Position.x[e]) * (1 - fixedAlpha)
+      py -= (Interpolate.y[e] - Position.y[e]) * (1 - fixedAlpha)
+    }
+    if (contains(e, px, py)) best = e
   }
   return best
 }

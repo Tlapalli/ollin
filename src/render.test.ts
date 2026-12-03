@@ -211,6 +211,36 @@ it('entityAt finds sprites through the camera, by anchored box or circle', async
   expect(entityAt(game, 35, 65)).toBe(box)
 })
 
+it('entityAt returns the sprite drawn on top: texture order, y-sort, clip and interpolation', async () => {
+  const { game, texture } = await setup()
+  const renderer = game.get(Renderer)
+  const other = await renderer.loadTexture('other.png') // a later texture id, drawn after the first one on the same z
+  const high = game.world.spawn([Position, { x: 10, y: 10 }], [Sprite, { w: 10, h: 10, texture: other }])
+  game.world.spawn([Position, { x: 10, y: 10 }], [Sprite, { w: 10, h: 10, texture }]) // spawned later, drawn below
+  expect(entityAt(game, 10, 10)).toBe(high)
+  renderer.ySort.add(2)
+  const front = game.world.spawn([Position, { x: 40, y: 44, z: 2 }], [Sprite, { w: 10, h: 10, texture }]) // bottom 49: in front
+  game.world.spawn([Position, { x: 40, y: 40, z: 2 }], [Sprite, { w: 10, h: 10, texture: other }]) // bottom 45
+  expect(entityAt(game, 40, 42)).toBe(front)
+  renderer.clip.set(2, { x: 0, y: 0, w: 38, h: 100 })
+  expect(entityAt(game, 40, 42)).toBe(-1) // the layer is cut off at x 38
+  const moving = game.world.spawn([Position, { x: 80, y: 80, z: 3 }], [Sprite, { w: 4, h: 4, texture }], [Interpolate, { x: 70, y: 80, ready: 1 }])
+  ;(game as { fixedAlpha: number }).fixedAlpha = 0 // drawn at its previous tick's spot
+  expect([entityAt(game, 70, 80), entityAt(game, 80, 80)]).toEqual([moving, -1])
+})
+
+it('camera.follow ignores an entity despawned before the next frame, even if its id comes back', async () => {
+  const { game, texture } = await setup()
+  const camera = game.get(Camera)
+  const old = game.world.spawn([Position, { x: 300, y: 50 }], [Sprite, { w: 1, h: 1, texture }])
+  camera.follow(old)
+  game.world.despawn(old)
+  const reused = game.world.spawn([Position, { x: 900, y: 50 }], [Sprite, { w: 1, h: 1, texture }])
+  expect(reused).toBe(old)
+  game.step(1 / 60)
+  expect(camera.x).toBe(50) // it did not jump to the new entity
+})
+
 it('camera follows, stays in bounds and shakes', async () => {
   const { game, texture } = await setup()
   const camera = game.get(Camera) // 100 x 100 view, centered at (50, 50)

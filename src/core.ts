@@ -100,6 +100,7 @@ const MAX_DT = 0.1
  */
 export async function createGame(options: GameOptions): Promise<Game> {
   const { canvas, plugins = [], capacity, fixedDt = 1 / 60, size } = options
+  if (!(fixedDt > 0 && fixedDt < Infinity)) throw new Error(`createGame: fixedDt must be a positive number of seconds, got ${fixedDt}`)
   const resources = new Map<symbol, unknown>()
   const stages: Record<Stage, System[]> = { fixed: [], physics: [], update: [], render: [] }
   let accumulator = 0
@@ -198,6 +199,7 @@ export async function createGame(options: GameOptions): Promise<Game> {
     },
     restart: () => (current ? game.scene(current) : Promise.resolve()),
     step(dt) {
+      if (!(dt >= 0 && dt < Infinity)) throw new Error(`game.step: dt must be a finite number of seconds, 0 or more, got ${dt}`)
       fit()
       accumulator += dt
       while (accumulator >= fixedDt) {
