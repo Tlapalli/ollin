@@ -30,6 +30,20 @@ describe('World', () => {
     expect(stale[0]).toBeUndefined()
   })
 
+  it('grows by copying where ArrayBuffer.transfer is missing (older Safari and Firefox)', () => {
+    const transfer = Object.getOwnPropertyDescriptor(ArrayBuffer.prototype, 'transfer')!
+    Reflect.deleteProperty(ArrayBuffer.prototype, 'transfer')
+    try {
+      const Mana = defineComponent({ mp: f32 }, { mp: 7 })
+      const world = new World(2)
+      const first = world.spawn([Mana, { mp: 1 }])
+      const ids = Array.from({ length: 100 }, () => world.spawn([Mana]))
+      expect([Mana.mp[first], Mana.mp[ids[99]]]).toEqual([1, 7])
+    } finally {
+      Object.defineProperty(ArrayBuffer.prototype, 'transfer', transfer)
+    }
+  })
+
   const Pos = defineComponent({ x: f32, y: f32 })
   const Vel = defineComponent({ x: f32 })
   const Tag = defineComponent({ on: u8 })

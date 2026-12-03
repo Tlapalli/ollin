@@ -75,7 +75,8 @@ export interface Tilemap {
   objects: TiledObject[]
   /**
    * The tile of `layer` under a world point, or -1: `map.tileAt('walls', x, y + h / 2) >= 0` tests a character's feet.
-   * Isometric maps test the cell's diamond, not the (taller) tile image. Despawned tiles read as -1.
+   * Isometric maps test the cell's diamond, not the (taller) tile image. Despawned tiles read as -1. Throws for a layer
+   * name the map does not have, since that is a typo rather than an empty cell.
    */
   tileAt(layer: string, x: number, y: number): Entity
   /** Map size in cells. */

@@ -37,6 +37,13 @@ Fixed (behavior changes, no signature changes):
 - GPU: a texture whose upload fails (a cross-origin image) no longer shifts texture ids when a lost context is
   restored; restoring builds every texture before switching to the new backend; `webgpu()` falls back to WebGL2 when
   the adapter cannot create a device, and a failed device recovery logs an error instead of an unhandled rejection.
+- Browsers without `ArrayBuffer.transfer` (Safari before 17.4, Firefox before 122) grow component storage by copying
+  instead of failing when the world outgrows its capacity. The README states the supported browsers.
+- Docs: y-sort ties keep last frame's order (not spawn order); `loadAtlas` and `loadFont` filters default to
+  `nearest` with `pixelArt`; `tileAt` throws for an unknown layer; `physics.body(e)` says when it is `undefined`;
+  `game.get`/`set` and `World.count`/`despawn`/`remove`/`has` are documented.
+- `npm create ollin` projects declare Node 22.12 or newer (what Vite 8 needs).
+- CI type-checks the packed package as a strict consumer (`skipLibCheck` off, every entry point, internals stripped).
 
 New:
 

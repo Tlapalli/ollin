@@ -31,7 +31,10 @@ export interface Physics {
   rapier: typeof RAPIER
   /** The Rapier world, for raycasts, joints and anything the components don't cover. */
   world: RAPIER.World
-  /** Rapier body of an entity, to apply impulses or read velocities. */
+  /**
+   * Rapier body of an entity, to apply impulses or read velocities. `undefined` until the next physics tick creates it,
+   * and once the entity is despawned or loses `Position`, `RigidBody` or `Collider`.
+   */
   body(e: Entity): RAPIER.RigidBody | undefined
   /** Pixels per meter. */
   scale: number
