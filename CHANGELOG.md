@@ -7,6 +7,10 @@ New:
 - Devtools lists the five systems that cost the most, in ms per frame, labeled by the file that registered them and
   their function name or first line of code, plus the rest of the frame (renderer and plugins). Systems registered
   before `devtools()` count in the rest.
+- Live map editing: with the `ollin()` Vite plugin, saving a map in Tiled (`.tmj`, `.tsj`) during `npm run dev`
+  reloads the loaded maps and restarts the scene, without reloading the page.
+- `game.restart()` runs the current scene again from scratch.
+- `TilemapAsset.reload()` fetches a map and its tilesets again; the next `spawn` uses them.
 
 ## 0.1.0-alpha.4
 
