@@ -75,13 +75,19 @@ export interface Game {
    * entity, then runs the new scene. Systems and resources from plugins stay. Call it again with the same scene
    * to restart it. For hot reload during development:
    * `import.meta.hot?.accept('./level', (m) => m && game.scene(m.level))`
+   *
+   * Switches run in order: each one starts after the code that asked for it returns (a system that switches finishes
+   * its frame first) and after the previous scene finished loading, so a slow scene never mixes with the next one.
+   * A scene's own setup must not `await game.scene(...)`, which would wait for itself; switch from a system or `after`.
    */
   scene(scene: Scene): Promise<void>
   /** Runs the current scene again from scratch, like calling `game.scene` with it. Does nothing before the first scene. */
   restart(): Promise<void>
   /** Advances one frame manually; useful in tests and environments without requestAnimationFrame. */
   step(dt: number): void
+  /** Starts the frame loop. Calling it while running keeps a single loop. */
   start(): void
+  /** Stops the frame loop, also from inside a system; `start` resumes it. */
   stop(): void
 }
 
@@ -103,6 +109,11 @@ export async function createGame(options: GameOptions): Promise<Game> {
   let owned: Set<System> | undefined
   let cleanup: (() => void) | void
   let current: Scene | undefined
+  // Scene switches run one after another, so a scene still loading never registers into the next one.
+  let switching: Promise<void> = Promise.resolve()
+  // Bumped by start and stop, so a frame from an older loop never schedules another.
+  let loop = 0
+  const resume = () => (last = 0)
 
   const viewport: Viewport = { x: 0, y: 0, scale: 1 }
   // The canvas's size on the page, in CSS pixels and in device pixels, kept by a ResizeObserver.
@@ -165,19 +176,25 @@ export async function createGame(options: GameOptions): Promise<Game> {
         scene?.delete(fn)
       }
     },
-    // ponytail: a scene whose setup is still awaiting when the next switch starts will register into the new one;
-    // add a scene generation check if quick successive switches (double saves under HMR) cause trouble
-    async scene(scene) {
+    scene(scene) {
       current = scene
-      if (owned) {
-        const old = owned
-        // New arrays rather than splicing, so a stage that is iterating right now finishes safely.
-        for (const stage of Object.keys(stages) as Stage[]) stages[stage] = stages[stage].filter((fn) => !old.has(fn))
+      const swap = async () => {
+        if (owned) {
+          const old = owned
+          // New arrays rather than splicing, so a stage that is iterating right now finishes safely.
+          for (const stage of Object.keys(stages) as Stage[]) stages[stage] = stages[stage].filter((fn) => !old.has(fn))
+        }
+        const done = cleanup
+        cleanup = undefined
+        done?.()
+        game.world.clear()
+        owned = new Set()
+        cleanup = await scene(game)
       }
-      cleanup?.()
-      game.world.clear()
-      owned = new Set()
-      cleanup = await scene(game)
+      // Queued after the switch in progress, and run even if that one failed; the caller still sees its own error.
+      const run = switching.then(swap)
+      switching = run.catch(() => {})
+      return run
     },
     restart: () => (current ? game.scene(current) : Promise.resolve()),
     step(dt) {
@@ -193,17 +210,21 @@ export async function createGame(options: GameOptions): Promise<Game> {
       for (const fn of stages.render) fn(dt)
     },
     start() {
+      game.stop()
+      const id = loop
       // Hidden tabs get no frames; coming back resumes from that moment instead of jumping ahead by MAX_DT.
-      globalThis.document?.addEventListener('visibilitychange', () => (last = 0))
+      globalThis.document?.addEventListener('visibilitychange', resume)
       const tick = (t: number) => {
         game.step(last ? Math.min((t - last) / 1000, MAX_DT) : 0)
         last = t
-        frame = requestAnimationFrame(tick)
+        if (id === loop) frame = requestAnimationFrame(tick)
       }
       frame = requestAnimationFrame(tick)
     },
     stop() {
+      loop++
       cancelAnimationFrame(frame)
+      globalThis.document?.removeEventListener('visibilitychange', resume)
       last = 0
     },
   }

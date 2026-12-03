@@ -123,6 +123,19 @@ describe('spawnText', () => {
     text.set('abc')
     expect(text.entities.map((e) => [Sprite.tint[e], Sprite.alpha[e]])).toEqual(Array(3).fill([0xf28c28, 0.5]))
   })
+
+  it('a handle kept past a scene change never restyles or despawns the entities that reuse its ids', () => {
+    const world = new World()
+    const text = spawnText({ world } as Game, font, 'ab')
+    const glyphIds = [...text.entities].sort()
+    world.clear() // game.scene clears the world; the HUD handle lives on in a module variable
+    const others = [0, 1].map(() => world.spawn([Position], [Sprite, { tint: 0x00ff00 }]))
+    expect([...others].sort()).toEqual(glyphIds) // the ids were recycled
+    text.tint = 0xff0000
+    text.alpha = 0
+    text.set('')
+    expect(others.map((e) => [world.has(e, Sprite), Sprite.tint[e], Sprite.alpha[e]])).toEqual(Array(2).fill([true, 0x00ff00, 1]))
+  })
 })
 
 it('overlaps and hit test sprite boxes, with an inset for forgiving hits', () => {
