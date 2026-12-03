@@ -24,7 +24,7 @@
 - **Sprites that do the usual things:** spritesheet animation (`Animation`), tint, alpha and flip per sprite, and bitmap text from any CSS or web font, accents and ñ included (`renderer.loadFont` + `spawnText`), with screen-space layers for HUDs. A sprite without a texture is a solid rectangle in its tint, for panels, bars and fades; `Circle` makes it a smooth disc, `spawnLine` draws lines, `renderer.createTexture` turns any Canvas 2D drawing into a texture, and `Anchor` places sprites by their feet or corner.
 - **Gameplay helpers:** `tween` any component field with easing, `after`/`every` timers that end with their scene, GPU particle bursts (`renderer.burst`, no per-frame CPU cost), box `overlaps`/`hit` tests, `entityAt` to click and tap sprites, input from keyboard, multi-touch and gamepads with `input.pressed` for one-shot actions, and audio with music and sound channels, stereo pan and streamed music.
 - **WebGL2 or WebGPU:** `webgl2()` runs everywhere; `webgpu()` is a drop-in with the same API and output, and falls back to WebGL2 where WebGPU is missing.
-- **Devtools:** `devtools()` shows fps, main-thread ms per frame, entity, sprite and draw call counts; click a sprite to inspect its components live. Toggle with the key left of 1.
+- **Devtools:** `devtools()` shows fps, main-thread ms per frame, entity, sprite and draw call counts, and which of your systems cost the most; click a sprite to inspect its components live. Toggle with the key left of 1.
 - **Any screen:** `size: 'auto'` follows the canvas on the page and `size: { width: 1280, height: 720 }` letterboxes a fixed size; both render sharp on HiDPI screens and phones and follow resizes, while the game works in screen pixels.
 - **2.5D:** z layers, plus y-sorted layers (`renderer.ySort.add(z)`) so characters walk behind and in front of walls and trees.
 
@@ -51,7 +51,7 @@ game.start()
 npm create ollin@latest my-game   # a Vite project with a small game to change
 ```
 
-Then follow [Getting started](https://tlapalli.studio/docs/getting-started/), and keep [the guide](https://tlapalli.studio/docs/guide/) at hand for everything else.
+Then follow [Getting started](https://tlapalli.studio/docs/getting-started/), and keep [the guide](https://tlapalli.studio/docs/guide/) at hand for everything else. Questions and things you made go to [GitHub Discussions](https://github.com/Tlapalli/ollin/discussions); AI assistants can read the whole docs at https://tlapalli.studio/llms-full.txt.
 
 ## Install in an existing project
 
