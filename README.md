@@ -60,6 +60,8 @@ npm install @tlapalli/ollin
 npm install @dimforge/rapier2d-simd-compat   # only if you use @tlapalli/ollin/rapier
 ```
 
+**Browsers:** the last two versions of Chrome, Edge, Firefox and Safari, on desktop and on phones (iOS and Android). It needs WebGL2; `webgpu()` falls back to it. Older browsers with WebGL2 usually work too: Safari before 17.4 and Firefox before 122 lack `ArrayBuffer.transfer`, so the world grows its storage by copying (still correct).
+
 Ollin ships ES modules with TypeScript types and expects a bundler such as Vite. Rapier's own type definitions need `"skipLibCheck": true` (the Vite templates set it) or `"lib": ["ESNext", "DOM"]` in your `tsconfig.json`.
 
 ## Declaring a game

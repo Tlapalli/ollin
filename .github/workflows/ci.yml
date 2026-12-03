@@ -29,3 +29,10 @@ jobs:
           cd game
           npm install "$RUNNER_TEMP"/tlapalli-ollin-*.tgz
           npm run build
+      # The published types as a strict consumer sees them: every entry point, library checks on, internals stripped.
+      - name: Check the published types
+        run: |
+          cd "$RUNNER_TEMP/game"
+          npm install @dimforge/rapier2d-simd-compat
+          cp "$GITHUB_WORKSPACE"/.github/types-check/* .
+          npx tsc -p tsconfig.types.json

@@ -72,8 +72,16 @@ const store = (c: Component) => c as unknown as Record<string, TypedArray>
 
 // Growing transfers the old buffer (often without copying) and detaches it, so stale cached arrays read as empty
 // instead of silently holding old data. Resizable buffers would keep arrays stable, but V8 runs loops over them ~3x slower.
-const grow = <T extends TypedArray>(array: T, capacity: number): T =>
-  new (array.constructor as new (buffer: ArrayBuffer) => T)((array.buffer as ArrayBuffer).transfer(capacity * array.BYTES_PER_ELEMENT))
+const grow = <T extends TypedArray>(array: T, capacity: number): T => {
+  const Array = array.constructor as new (size: ArrayBuffer | number) => T
+  const buffer = array.buffer as ArrayBuffer
+  if (buffer.transfer) return new Array(buffer.transfer(capacity * array.BYTES_PER_ELEMENT))
+  // ponytail: browsers before ArrayBuffer.transfer (Safari < 17.4, Firefox < 122) copy instead, so a stale cached array
+  // keeps its old data rather than reading as empty; drop this branch when they fall out of the supported browsers.
+  const next = new Array(capacity)
+  next.set(array as never)
+  return next
+}
 
 function resize(c: Component, capacity: number, keep = true) {
   const m = meta(c)
@@ -143,6 +151,7 @@ export class World {
     return this.generations[e]
   }
 
+  /** Entities alive right now. */
   get count() {
     return this.next - this.free.length
   }
@@ -155,6 +164,10 @@ export class World {
     return e
   }
 
+  /**
+   * Removes an entity and all its components. Its id is reused by a later `spawn`, so code that keeps an entity across
+   * frames saves `generation(e)` and checks it. Despawning a dead id does nothing.
+   */
   despawn(e: Entity) {
     if (!this.alive[e]) return
     for (const c of this.components) if (meta(c).present[e]) this.remove(e, c)
@@ -178,12 +191,14 @@ export class World {
     for (const q of this.queries.values()) if (q.components.includes(c) && q.matches(e)) q.insert(e)
   }
 
+  /** Removes one component from an entity (it leaves the queries that need it). Does nothing if it does not have it. */
   remove(e: Entity, c: Component) {
     if (!meta(c).present[e]) return
     meta(c).present[e] = 0
     for (const q of this.queries.values()) if (q.components.includes(c)) q.delete(e)
   }
 
+  /** Whether the entity has the component right now. */
   has(e: Entity, c: Component) {
     return meta(c).present[e] === 1
   }

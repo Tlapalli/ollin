@@ -43,7 +43,8 @@ export interface Renderer {
   createTexture(width: number, height: number, draw: (ctx: CanvasRenderingContext2D) => void, options?: TextureOptions): number
   /**
    * z layers drawn in order of each sprite's bottom edge (`y + h / 2`, or wherever `Anchor` puts it) instead of batched by texture, so
-   * things lower on screen cover things behind them (2.5D, isometric). Ties keep spawn order.
+   * things lower on screen cover things behind them (2.5D, isometric). Ties keep the order they were drawn in last frame,
+   * so they never flicker.
    * `renderer.ySort.add(1)`. Sprites in a sorted layer that share one texture still draw in a single call.
    */
   ySort: Set<number>
@@ -94,7 +95,7 @@ export interface LayerState {
 
 /** Options for `renderer.loadAtlas`. */
 export interface AtlasOptions {
-  /** `nearest` keeps pixel art crisp. Default `linear`. */
+  /** `nearest` keeps pixel art crisp. Default `linear`, or `nearest` with the renderer's `pixelArt`. */
   filter?: 'linear' | 'nearest'
   /** Image URL, when bundling moved it away from the JSON's `meta.image` (the `.ollin` plugin sets it). */
   image?: string
@@ -145,7 +146,7 @@ export interface FontOptions {
   size?: number
   /** CSS font weight. Default `normal`. */
   weight?: string
-  /** `nearest` for pixel fonts. Default `linear`. */
+  /** `nearest` for pixel fonts. Default `linear`, or `nearest` with the renderer's `pixelArt`. */
   filter?: 'linear' | 'nearest'
   /** Extra characters beyond `DEFAULT_CHARS`, e.g. `'←→♥★'`. */
   chars?: string

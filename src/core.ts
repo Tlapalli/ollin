@@ -66,7 +66,9 @@ export interface Game {
    * entities between their last two fixed-tick transforms, so physics looks smooth on 120 Hz screens.
    */
   readonly fixedAlpha: number
+  /** Registers a shared resource under a typed token (plugins register theirs): `game.set(Score, { points: 0 })`. */
   set<T>(key: Token<T>, value: T): void
+  /** The resource registered under a token: `game.get(Renderer)`. Throws if nothing registered it (a missing plugin). */
   get<T>(key: Token<T>): T
   /** Registers a system; returns a function that removes it (tweens and timers remove themselves when done). */
   system(fn: System, stage?: Stage): () => void
