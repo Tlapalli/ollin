@@ -44,6 +44,18 @@ describe('World', () => {
     }
   })
 
+  it('handles capacity 0, ignores components added to a despawned id, and rejects an empty query', () => {
+    const Hp = defineComponent({ v: u8 })
+    const world = new World(0)
+    const e = world.spawn([Hp, { v: 3 }])
+    expect(Hp.v[e]).toBe(3)
+    const alive = world.query(Hp)
+    world.despawn(e)
+    world.add(e, Hp)
+    expect([alive.entities.length, world.has(e, Hp)]).toEqual([0, false])
+    expect(() => world.query()).toThrow('at least one component')
+  })
+
   const Pos = defineComponent({ x: f32, y: f32 })
   const Vel = defineComponent({ x: f32 })
   const Tag = defineComponent({ on: u8 })
@@ -308,6 +320,22 @@ it('start keeps a single loop, and stop works from inside a system', async () =>
   frames.shift()!(48)
   expect(frames.length).toBe(1)
   game.stop()
+})
+
+it('destroy stops the game and lets plugins release what they set up, last plugin first', async () => {
+  const log: string[] = []
+  const plugin = (name: string) => () => () => void log.push(`release ${name}`)
+  const game = await createGame({ canvas: {} as HTMLCanvasElement, plugins: [plugin('renderer')] })
+  await game.use(plugin('input')) // added later, released all the same
+  await game.scene((g) => {
+    g.world.spawn()
+    g.system(() => void log.push('system'))
+    return () => log.push('scene cleanup')
+  })
+  game.destroy()
+  game.step(0)
+  expect(log).toEqual(['scene cleanup', 'release input', 'release renderer'])
+  expect(game.world.count).toBe(0)
 })
 
 it('withProgress resolves like Promise.all and reports each finished task', async () => {

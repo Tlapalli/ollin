@@ -220,6 +220,12 @@ it('a texture whose upload failed does not shift texture ids when the context co
   expect(uploads.length).toBe(b + 1)
 })
 
+it('textureSize gives the image and frame size of a texture', async () => {
+  const { game, texture } = await setup() // a 32 x 16 image with 16 x 16 frames
+  expect(game.get(Renderer).textureSize(texture)).toEqual({ width: 32, height: 16, frameWidth: 16, frameHeight: 16 })
+  expect(() => game.get(Renderer).textureSize(999)).toThrow('not a texture')
+})
+
 it('y-sorts anchored sprites by their real bottom edge', async () => {
   const { game, texture, sprites } = await setup()
   game.get(Renderer).ySort.add(0)

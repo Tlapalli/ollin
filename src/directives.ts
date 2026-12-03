@@ -45,6 +45,25 @@ const KINDS: Record<Directive['kind'], { path: boolean; options: string[] }> = {
   map: { path: true, options: ['z'] },
 }
 
+// The type each option takes: a value kind, or the words it accepts.
+type OptionType = 'number' | 'boolean' | 'text' | 'color' | 'size' | 'weight' | readonly string[]
+const FILTER = ['linear', 'nearest'] as const
+const TYPES: Record<string, OptionType> = {
+  width: 'number', height: 'number', background: 'color', canvas: 'text', renderer: ['webgl2', 'webgpu'], pixelArt: 'boolean',
+  devtools: 'boolean', capacity: 'number', frame: 'size', margin: 'number', spacing: 'number', filter: FILTER, family: 'text',
+  size: 'number', weight: 'weight', chars: 'text', z: 'number',
+}
+const describe: Record<Exclude<OptionType, readonly string[]>, string> = {
+  number: 'a number', boolean: 'true or false', text: 'text', color: 'a color like #1b1b1b', size: 'a size like 16x16', weight: 'a weight like bold or 700',
+}
+const fits = (value: DirectiveValue, type: OptionType) => {
+  if (typeof type !== 'string') return typeof value === 'string' && type.includes(value)
+  if (type === 'number' || type === 'boolean') return typeof value === type
+  if (type === 'text') return typeof value === 'string'
+  if (type === 'weight') return typeof value === 'string' || typeof value === 'number'
+  return typeof value === 'object' && (type === 'color' ? 'color' in value : 'w' in value)
+}
+
 const LINE = /^#(\w+)(?:\s+([A-Za-z_$][\w$]*))?(?:\s+([^\s(]+))?\s*(?:\((.*)\))?\s*$/
 
 /** Parses a `.ollin` file. Blank lines and `//` comments are skipped; anything else must be a directive. */
@@ -73,6 +92,12 @@ export function parseDirectives(source: string): Directive[] {
     const options = parseOptions(args ?? '', line)
     for (const key of Object.keys(options))
       if (!spec.options.includes(key)) throw new DirectiveError(`#${kind} has no option "${key}"; it takes ${spec.options.join(', ') || 'none'}`, line)
+    for (const [key, value] of Object.entries(options)) {
+      const type = TYPES[key]
+      if (!fits(value, type)) throw new DirectiveError(`${key} must be ${typeof type === 'string' ? describe[type] : type.join(' or ')}`, line)
+    }
+    if (kind === 'game' && ('width' in options) !== ('height' in options))
+      throw new DirectiveError('#game needs both width and height, or neither to follow the canvas', line)
     directives.push({ kind: kind as Directive['kind'], name, path, options, line })
   })
   return directives

@@ -82,23 +82,29 @@ export const audio = (): Plugin => (game) => {
     for (const t of tracks) if (t.paused) start(t)
     if (context.state === 'suspended' && !muted) set(true)
   }
-  for (const type of ['pointerdown', 'keydown', 'touchend']) addEventListener(type, unlock)
+  const off = new AbortController()
+  const { signal } = off
+  for (const type of ['pointerdown', 'keydown', 'touchend']) addEventListener(type, unlock, { signal })
   // Silence a hidden tab (music would play on in the background) and resume where it was when it comes back. Every
   // track still in `tracks` should be playing, including one started while the page was hidden.
   let muted = false
   let wasRunning = false
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) {
-      if (!muted) wasRunning = context.state === 'running'
-      muted = true
-      set(false)
-      for (const t of tracks) t.pause()
-    } else {
-      muted = false
-      if (wasRunning) set(true)
-      for (const t of tracks) start(t)
-    }
-  })
+  document.addEventListener(
+    'visibilitychange',
+    () => {
+      if (document.hidden) {
+        if (!muted) wasRunning = context.state === 'running'
+        muted = true
+        set(false)
+        for (const t of tracks) t.pause()
+      } else {
+        muted = false
+        if (wasRunning) set(true)
+        for (const t of tracks) start(t)
+      }
+    },
+    { signal },
+  )
 
   game.set(Audio, {
     context,
@@ -168,4 +174,11 @@ export const audio = (): Plugin => (game) => {
       return end
     },
   })
+  // game.destroy(): stop listening, stop every track and close the context (browsers allow only a few at a time).
+  return () => {
+    off.abort()
+    for (const t of [...tracks]) t.pause()
+    tracks.clear()
+    void context.close()
+  }
 }

@@ -38,18 +38,28 @@ export const devtools =
       'pointer-events:none;white-space:pre-wrap'
     panel.hidden = !open
     document.body.append(panel)
-    addEventListener('keydown', (e) => {
-      if (e.code === key) panel.hidden = !panel.hidden
-    })
+    const off = new AbortController()
+    const { signal } = off
+    addEventListener(
+      'keydown',
+      (e) => {
+        if (e.code === key) panel.hidden = !panel.hidden
+      },
+      { signal },
+    )
 
     let selected = -1
     let selectedGeneration = 0
-    canvas.addEventListener('pointerdown', (e) => {
-      if (panel.hidden) return
-      const { x: sx, y: sy } = game.toScreen(e.clientX, e.clientY)
-      selected = entityAt(game, sx, sy)
-      if (selected >= 0) selectedGeneration = world.generation(selected)
-    })
+    canvas.addEventListener(
+      'pointerdown',
+      (e) => {
+        if (panel.hidden) return
+        const { x: sx, y: sy } = game.toScreen(e.clientX, e.clientY)
+        selected = entityAt(game, sx, sy)
+        if (selected >= 0) selectedGeneration = world.generation(selected)
+      },
+      { signal },
+    )
 
     // Per-system time for systems registered after devtools (scenes, tweens, timers), labeled by the file that registered them and
     // their name or first code, and summed per label, so a scene restart or many tweens from one line add up.
@@ -92,6 +102,11 @@ export const devtools =
       costs.clear()
       frames = work = worst = 0
       since = now
+    }
+    return () => {
+      off.abort()
+      panel.remove()
+      Reflect.deleteProperty(globalThis, 'ollin')
     }
   }
 

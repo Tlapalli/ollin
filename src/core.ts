@@ -8,7 +8,11 @@ export const token = <T>(name: string) => Symbol(name) as Token<T>
 /** A function run every frame (or every fixed tick), with the elapsed time in seconds. Register it with `game.system`. */
 export type System = (dt: number) => void
 /** Adds a feature to the game: registers resources with `game.set` and systems with `game.system`. Pass plugins to `createGame`. */
-export type Plugin = (game: Game) => void | Promise<void>
+/**
+ * Adds a feature to a game: registers resources and systems. It may return a function that undoes what it set up
+ * outside the game (listeners, DOM, GPU and audio resources), which `game.destroy()` calls.
+ */
+export type Plugin = (game: Game) => void | (() => void) | Promise<void | (() => void)>
 /**
  * A level, menu or screen. It spawns entities and registers systems; it may return a cleanup function
  * for anything else it set up (DOM listeners, timers). See `game.scene`.
@@ -91,6 +95,17 @@ export interface Game {
   start(): void
   /** Stops the frame loop, also from inside a system; `start` resumes it. */
   stop(): void
+  /**
+   * Adds a plugin after the game was created (one the `.ollin` file does not declare, say): `await game.use(debug())`.
+   * Same as listing it in `plugins`, so `game.destroy()` releases it too.
+   */
+  use(plugin: Plugin): Promise<void>
+  /**
+   * Ends the game for good: stops the loop, runs the scene's cleanup, despawns everything and lets every plugin release
+   * what it set up (listeners, overlays, the GPU context, audio). For pages that mount and unmount a game, like a
+   * component in React or Vue. Make a new game to play again.
+   */
+  destroy(): void
 }
 
 // Caps catch-up after a stall (tab in background, breakpoint) to a few fixed steps instead of a spiral of death.
@@ -116,6 +131,9 @@ export async function createGame(options: GameOptions): Promise<Game> {
   let switching: Promise<void> = Promise.resolve()
   // Bumped by start and stop, so a frame from an older loop never schedules another.
   let loop = 0
+  // What plugins and the size observer set up outside the game, released by destroy().
+  const releases: (() => void)[] = []
+  let observer: ResizeObserver | undefined
   const resume = () => (last = 0)
 
   const viewport: Viewport = { x: 0, y: 0, scale: 1 }
@@ -230,9 +248,24 @@ export async function createGame(options: GameOptions): Promise<Game> {
       }
       frame = requestAnimationFrame(tick)
     },
+    async use(plugin) {
+      const release = await plugin(game)
+      if (typeof release === 'function') releases.push(release)
+    },
+    destroy() {
+      game.stop()
+      const done = cleanup
+      cleanup = undefined
+      done?.()
+      game.world.clear()
+      for (const stage of Object.keys(stages) as Stage[]) stages[stage] = []
+      for (const release of releases.reverse()) release()
+      releases.length = 0
+      observer?.disconnect()
+    },
     stop() {
       loop++
-      cancelAnimationFrame(frame)
+      globalThis.cancelAnimationFrame?.(frame) // absent in tests and workers, where the loop never started
       globalThis.document?.removeEventListener('visibilitychange', resume)
       last = 0
     },
@@ -249,7 +282,7 @@ export async function createGame(options: GameOptions): Promise<Game> {
     }
     const r = canvas.getBoundingClientRect()
     measure(r.width, r.height)
-    const observer = new ResizeObserver(([entry]) => {
+    observer = new ResizeObserver(([entry]) => {
       const box = entry.contentBoxSize[0]
       const pixels = entry.devicePixelContentBoxSize?.[0] // exact device pixels; Safari lacks it and gets the rounded estimate
       measure(box.inlineSize, box.blockSize, pixels?.inlineSize, pixels?.blockSize)
@@ -262,7 +295,7 @@ export async function createGame(options: GameOptions): Promise<Game> {
     }
   }
   fit()
-  for (const plugin of plugins) await plugin(game)
+  for (const plugin of plugins) await game.use(plugin)
   return game
 }
 

@@ -4,6 +4,11 @@
 
 Fixed (behavior changes, no signature changes):
 
+- `.ollin` files check option values: `renderer: webgup`, `filter: nearst`, `frame: 16` or a `#game` with only a
+  width fail with the file's line instead of silently doing something else.
+- `new World(0)` works (capacity of at least 1), `world.add` on a despawned id does nothing (it used to put a dead
+  entity in queries), and `world.query()` with no components throws instead of returning a query that never updates.
+
 - `game.scene` switches run in order: a switch starts after the code that asked for it returns and after the previous
   scene finished loading. Before, a scene still awaiting its assets could register its systems into the next scene and
   lose that scene's cleanup (quick restarts, double saves under hot reload). A scene that fails to load no longer
@@ -47,6 +52,13 @@ Fixed (behavior changes, no signature changes):
 
 New:
 
+- `game.destroy()` ends a game for good: stops the loop, runs the scene's cleanup and lets every plugin release what it
+  set up (listeners, overlays, the GPU context, the audio context, the Rapier world). For pages that mount and unmount
+  games. A plugin may return such a release function. `game.use(plugin)` adds a plugin after `createGame`, so
+  `destroy` releases it too.
+- `renderer.textureSize(texture)` gives a texture's image and frame size (for `Tiling`, layouts and scaling).
+- The benchmark has workloads the dense default misses: `?sparse`, `?churn=N` and `?textures=K`. Reusing the batch
+  snapshot buffers made sprites that come and go every frame 4–6% cheaper (`?churn=200` at 20,000 sprites).
 - Devtools lists the five systems that cost the most, in ms per frame, labeled by the file that registered them and
   their function name or first line of code, plus the rest of the frame (renderer and plugins). Systems registered
   before `devtools()` count in the rest.

@@ -42,6 +42,12 @@ export interface Renderer {
    */
   createTexture(width: number, height: number, draw: (ctx: CanvasRenderingContext2D) => void, options?: TextureOptions): number
   /**
+   * Size of a loaded texture's image in pixels, and of one frame of its grid (the whole image when it has no grid):
+   * for `Tiling` repetitions, layouts and scaling. Throws for an id that is not a texture.
+   * `const { width, height } = renderer.textureSize(textures.sky)`
+   */
+  textureSize(texture: number): { width: number; height: number; frameWidth: number; frameHeight: number }
+  /**
    * z layers drawn in order of each sprite's bottom edge (`y + h / 2`, or wherever `Anchor` puts it) instead of batched by texture, so
    * things lower on screen cover things behind them (2.5D, isometric). Ties keep the order they were drawn in last frame,
    * so they never flicker.
@@ -283,13 +289,15 @@ const grow = <T extends Float32Array | Uint32Array | Float64Array>(a: T, needed:
 const newBatch = (): Batch => ({ ids: new Uint32Array(256), count: 0 })
 
 interface Snapshot {
+  /** Buffers reused across rebuilds (grown, never shrunk), so sprites coming and going every frame allocate nothing. */
   z: Int32Array
   texture: Int32Array
+  length: number
 }
 
 /** Whether `z` and `texture` of entities below `top` still hold the snapshot's bits. */
 function same(z: Float32Array, texture: Uint32Array, top: number, snap: Snapshot) {
-  if (snap.z.length !== top) return false
+  if (snap.length !== top) return false
   const zi = new Int32Array(z.buffer, z.byteOffset, top)
   const ti = new Int32Array(texture.buffer, texture.byteOffset, top)
   const sz = snap.z
@@ -299,8 +307,13 @@ function same(z: Float32Array, texture: Uint32Array, top: number, snap: Snapshot
 }
 
 function snapshot(z: Float32Array, texture: Uint32Array, top: number, snap: Snapshot) {
-  snap.z = new Int32Array(z.buffer.slice(z.byteOffset, z.byteOffset + top * 4))
-  snap.texture = new Int32Array(texture.buffer.slice(texture.byteOffset, texture.byteOffset + top * 4))
+  if (snap.z.length < top) {
+    snap.z = new Int32Array(top * 2)
+    snap.texture = new Int32Array(top * 2)
+  }
+  snap.z.set(new Int32Array(z.buffer, z.byteOffset, top))
+  snap.texture.set(new Int32Array(texture.buffer, texture.byteOffset, top))
+  snap.length = top
 }
 
 /**
@@ -526,6 +539,11 @@ export function createRenderer(game: Game, backend: Backend, options: RendererOp
     backend: backend.name,
     loadTexture,
     loadAtlas,
+    textureSize(texture) {
+      const t = textures[texture]
+      if (!t) throw new Error(`renderer.textureSize: ${texture} is not a texture`)
+      return { width: t.width, height: t.height, frameWidth: Math.round(t.fu * t.width), frameHeight: Math.round(t.fv * t.height) }
+    },
     createTexture(width, height, draw, options = {}) {
       const canvas = document.createElement('canvas')
       canvas.width = width
@@ -595,7 +613,7 @@ export function createRenderer(game: Game, backend: Backend, options: RendererOp
   /** Highest entity id drawn this frame + 1. */
   let top = 0
   /** What the current batches were built from. */
-  const built = { version: -1, textures: 0, sorting: '', z: new Int32Array(0), texture: new Int32Array(0) }
+  const built = { version: -1, textures: 0, sorting: '', z: new Int32Array(0), texture: new Int32Array(0), length: -1 }
 
   /** Appends one sprite to a batch. */
   const pack = (b: Batch, e: number) => {

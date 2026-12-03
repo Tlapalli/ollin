@@ -33,6 +33,14 @@ it('forgets one-shot presses when the page loses focus', async () => {
   expect([state.keys.size, state.pressed.size]).toEqual([0, 0])
 })
 
+it('stops listening when the game is destroyed', async () => {
+  const page = fakePage()
+  const game = await createGame({ canvas: page.canvas, plugins: [input()] })
+  game.destroy()
+  page.key('keydown', 'Space')
+  expect(game.get(Input).keys.size).toBe(0)
+})
+
 it('captures the pointer for drags and releases it when capture is lost', async () => {
   const page = fakePage()
   const game = await createGame({ canvas: page.canvas, plugins: [input()] })

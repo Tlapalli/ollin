@@ -120,4 +120,5 @@ export const rapier = (options: RapierOptions = {}): Plugin =>
         if (game.world.has(e, Rotation)) angle[e] = body.rotation()
       }
     }, 'physics')
+    return () => physics.free()
   }
