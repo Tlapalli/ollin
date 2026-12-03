@@ -53,7 +53,10 @@ export interface TextOptions {
   maxWidth?: number
 }
 
-/** Text spawned by `spawnText`: change it with `set`, restyle it with `tint` and `alpha`, remove it with `destroy`. */
+/**
+ * Text spawned by `spawnText`: change it with `set`, restyle it with `tint` and `alpha`, remove it with `set('')`.
+ * Its glyphs belong to the scene that spawned them; after a scene change the handle no longer touches anything.
+ */
 export interface Text {
   /** One sprite entity per visible character. */
   readonly entities: Entity[]
@@ -128,6 +131,10 @@ export function spawnText(game: Game, font: Font, value: string, options: TextOp
   }
   let tint = options.tint ?? 0xffffff
   let alpha = options.alpha ?? 1
+  // Each glyph's generation when spawned: after a scene change or a despawn its id may belong to another entity,
+  // which the handle must never restyle or despawn.
+  const stamps: number[] = []
+  const mine = (e: Entity, i: number) => world.generation(e) === stamps[i]
   const text: Text = {
     entities: [],
     value: '',
@@ -137,18 +144,18 @@ export function spawnText(game: Game, font: Font, value: string, options: TextOp
     },
     set tint(next) {
       tint = next
-      for (const e of text.entities) Sprite.tint[e] = next
+      text.entities.forEach((e, i) => mine(e, i) && (Sprite.tint[e] = next))
     },
     get alpha() {
       return alpha
     },
     set alpha(next) {
       alpha = next
-      for (const e of text.entities) Sprite.alpha[e] = next
+      text.entities.forEach((e, i) => mine(e, i) && (Sprite.alpha[e] = next))
     },
     set(next: string) {
-      for (const e of text.entities) world.despawn(e)
-      text.entities.length = 0
+      text.entities.forEach((e, i) => mine(e, i) && world.despawn(e))
+      text.entities.length = stamps.length = 0
       ;(text as { value: string }).value = next
       const lines = next.normalize('NFC').split('\n').flatMap(wrap)
       const widths = lines.map((line) => [...line].reduce((sum, c) => sum + advance(c), 0))
@@ -159,12 +166,12 @@ export function spawnText(game: Game, font: Font, value: string, options: TextOp
           const frame = glyph(c)
           // Glyphs are drawn at (originX, originY) inside their cell, and sprites are centered on Position.
           if (c !== ' ') {
-            text.entities.push(
-              world.spawn(
-                [Position, { x: cursor - ox + w / 2, y: y + row * font.lineHeight * scale - oy + h / 2, z }],
-                [Sprite, { w, h, texture: font.texture, frame, tint, alpha }],
-              ),
+            const e = world.spawn(
+              [Position, { x: cursor - ox + w / 2, y: y + row * font.lineHeight * scale - oy + h / 2, z }],
+              [Sprite, { w, h, texture: font.texture, frame, tint, alpha }],
             )
+            text.entities.push(e)
+            stamps.push(world.generation(e))
           }
           cursor += font.advances[frame] * scale
         }

@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+Fixed (behavior changes, no signature changes):
+
+- `game.scene` switches run in order: a switch starts after the code that asked for it returns and after the previous
+  scene finished loading. Before, a scene still awaiting its assets could register its systems into the next scene and
+  lose that scene's cleanup (quick restarts, double saves under hot reload). A scene that fails to load no longer
+  blocks the next switch. A scene's setup must not `await game.scene(...)`: it would wait for itself.
+- `game.stop()` called from inside a system stops the loop (the frame in progress used to schedule another), and
+  `game.start()` called twice no longer runs two loops.
+- A `Text` handle kept across a scene change (or after its glyphs were despawned) no longer restyles or despawns the
+  entities that reuse their ids.
+- `Text`'s docs said to remove it with `destroy`, which does not exist: use `text.set('')`.
+
 New:
 
 - Devtools lists the five systems that cost the most, in ms per frame, labeled by the file that registered them and

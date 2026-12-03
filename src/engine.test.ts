@@ -222,6 +222,64 @@ it('a hidden tab resumes from where it left instead of jumping ahead', async () 
   expect(steps).toEqual([0, 0.016, 0, 0.016])
 })
 
+it('scene switches run in order: a slow scene never registers into the next one', async () => {
+  const game = await createGame({ canvas: {} as HTMLCanvasElement })
+  const log: string[] = []
+  let loadA!: () => void
+  const a = game.scene(async (g) => {
+    await new Promise<void>((r) => (loadA = r))
+    g.system(() => void log.push('a'))
+    return () => log.push('cleanup a')
+  })
+  const b = game.scene((g) => void g.system(() => void log.push('b')))
+  await Promise.resolve()
+  loadA()
+  await Promise.all([a, b])
+  game.step(0)
+  expect(log).toEqual(['cleanup a', 'b'])
+})
+
+it('a failed scene leaves the next switch working, and a switch from a system waits for the frame to end', async () => {
+  const game = await createGame({ canvas: {} as HTMLCanvasElement })
+  const log: string[] = []
+  await expect(game.scene(() => { game.system(() => void log.push('broken')); throw new Error('no map') })).rejects.toThrow('no map')
+  const menu = (g: typeof game) => void g.system(() => void log.push('menu'))
+  await game.scene((g) => {
+    g.system(() => {
+      log.push('level')
+      void g.scene(menu)
+    })
+    g.system(() => void log.push('level, after the switch was asked'))
+  })
+  game.step(0)
+  await new Promise((r) => setTimeout(r))
+  game.step(0)
+  expect(log).toEqual(['level', 'level, after the switch was asked', 'menu'])
+})
+
+it('start keeps a single loop, and stop works from inside a system', async () => {
+  const frames: FrameRequestCallback[] = []
+  Object.assign(globalThis, { requestAnimationFrame: (f: FrameRequestCallback) => frames.push(f), cancelAnimationFrame: () => frames.shift() })
+  const game = await createGame({ canvas: { width: 1, height: 1 } as HTMLCanvasElement })
+  let steps = 0
+  let stopAt = Infinity
+  game.system(() => void (++steps === stopAt && game.stop()))
+  game.start()
+  game.start()
+  expect(frames.length).toBe(1)
+  frames.shift()!(0)
+  frames.shift()!(16)
+  stopAt = 3
+  frames.shift()!(32) // stops in its own frame: nothing more is scheduled
+  expect([steps, frames.length]).toEqual([3, 0])
+  stopAt = 4
+  game.start()
+  game.system(() => void (steps === 4 && game.start())) // stop and start again inside one frame
+  frames.shift()!(48)
+  expect(frames.length).toBe(1)
+  game.stop()
+})
+
 it('withProgress resolves like Promise.all and reports each finished task', async () => {
   const seen: string[] = []
   let finish!: (v: string) => void
