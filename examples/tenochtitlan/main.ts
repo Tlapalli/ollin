@@ -4,9 +4,9 @@ import { chapter, title } from './scenes'
 
 // Tenochtitlan: a side-scrolling action platformer from November 1519 to the night of 30 June 1520, seen from the
 // Mexica side. Arrows / A D to move, Z / K / Space to jump, X / J to strike, C / L to throw a dart. F2 shows hitboxes.
-// Plugins are plain functions, so ones the .ollin file does not declare can still be added.
-await debug()(game)
-await devtools({ open: false })(game)
+// Plugins the .ollin file does not declare can still be added.
+await game.use(debug())
+await game.use(devtools({ open: false }))
 
 // ?chapter=1..4 starts a chapter's level directly (for development).
 const start = Number(new URLSearchParams(location.search).get('chapter'))

@@ -175,8 +175,14 @@ export const webgl2 =
     const renderer = createRenderer(game, webgl2Backend(canvas, background), options)
     // Browsers drop the context under memory pressure, in backgrounded tabs on mobile and on GPU resets. preventDefault
     // asks for it back; once restored, a new backend uploads every texture again.
-    canvas.addEventListener('webglcontextlost', (e) => e.preventDefault())
-    canvas.addEventListener('webglcontextrestored', () => renderer.restore(webgl2Backend(canvas, background)))
+    const off = new AbortController()
+    canvas.addEventListener('webglcontextlost', (e) => e.preventDefault(), { signal: off.signal })
+    canvas.addEventListener('webglcontextrestored', () => renderer.restore(webgl2Backend(canvas, background)), { signal: off.signal })
+    // game.destroy(): free the GPU context now instead of at garbage collection (browsers cap live contexts).
+    return () => {
+      off.abort()
+      canvas.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext()
+    }
   }
 
 interface ParticlePool {

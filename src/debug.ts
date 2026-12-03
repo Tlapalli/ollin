@@ -79,4 +79,5 @@ export const debug = (): Plugin => (game) => {
     drewLast = shapes.length > 0
     shapes.length = 0
   }, 'render')
+  return () => overlay.remove()
 }

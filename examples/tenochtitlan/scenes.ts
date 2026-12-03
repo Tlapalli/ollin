@@ -164,15 +164,14 @@ function stage(game: Game, chapter: Chapter) {
     world.spawn([Position, { x: (x + w / 2) * ui, y: (y + h / 2) * ui, z }], [Sprite, { w: w * ui, h: h * ui, tint, alpha }])
 
   // Parallax: one Tiling sprite per layer on a screen layer, so it never lags the camera; its pattern scrolls slower
-  // than the world. Sizes are in world pixels times the zoom that fits the map's height to the screen; `iw` is each
-  // image's width (each image is as tall as its layer).
+  // than the world. Sizes are in world pixels times the zoom that fits the map's height to the screen.
   const camera = game.get(Camera)
   const layers = [
-    { texture: assets.sky, iw: 32, z: SKY, speed: 0.04, top: 0, h: 240, tint: chapter.light.sky },
-    { texture: assets.volcanoes, iw: 512, z: VOLCANOES, speed: 0.12, top: 40, h: 120, tint: chapter.light.far },
-    { texture: assets.lake, iw: 256, z: LAKE, speed: 0.25, top: 152, h: 48, tint: chapter.light.far },
-    { texture: assets.city, iw: 512, z: CITY, speed: 0.45, top: 60, h: 140, tint: chapter.light.city },
-  ].map((l) => ({ ...l, e: world.spawn([Position, { z: l.z }], [Sprite, { texture: l.texture, tint: l.tint }], [Tiling]) }))
+    { texture: assets.sky, z: SKY, speed: 0.04, top: 0, h: 240, tint: chapter.light.sky },
+    { texture: assets.volcanoes, z: VOLCANOES, speed: 0.12, top: 40, h: 120, tint: chapter.light.far },
+    { texture: assets.lake, z: LAKE, speed: 0.25, top: 152, h: 48, tint: chapter.light.far },
+    { texture: assets.city, z: CITY, speed: 0.45, top: 60, h: 140, tint: chapter.light.city },
+  ].map((l) => ({ ...l, image: renderer.textureSize(l.texture), e: world.spawn([Position, { z: l.z }], [Sprite, { texture: l.texture, tint: l.tint }], [Tiling]) }))
   for (const l of layers) renderer.screen.add(l.z)
   const fit = () => (camera.zoom = game.height / VIEW_H)
   fit()
@@ -183,8 +182,8 @@ function stage(game: Game, chapter: Chapter) {
       Position.y[l.e] = (l.top + l.h / 2) * zoom
       Sprite.w[l.e] = game.width
       Sprite.h[l.e] = l.h * zoom
-      Tiling.w[l.e] = l.iw * zoom
-      Tiling.h[l.e] = l.h * zoom
+      Tiling.w[l.e] = l.image.width * zoom
+      Tiling.h[l.e] = l.image.height * zoom
       Tiling.x[l.e] = -camera.x * l.speed * zoom
     }
   })

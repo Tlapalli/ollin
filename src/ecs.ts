@@ -141,9 +141,10 @@ export class World {
   private readonly ids = new Map<Component, number>()
 
   constructor(capacity = 16_384) {
-    this.capacity = capacity
-    this.alive = new Uint8Array(capacity)
-    this.generations = new Uint32Array(capacity)
+    // At least one slot, so doubling on growth always makes room.
+    this.capacity = Math.max(1, Math.floor(capacity) || 1)
+    this.alive = new Uint8Array(this.capacity)
+    this.generations = new Uint32Array(this.capacity)
   }
 
   /** Changes every time the id `e` is despawned, so `generation(e) !== saved` means `e` is no longer the same entity. */
@@ -181,8 +182,10 @@ export class World {
     for (let e = 0; e < this.next; e++) this.despawn(e)
   }
 
-  /** Adds (or resets) a component. Fields not given in `values` take the component's defaults (0 if none). */
+  /** Adds (or resets) a component. Fields not given in `values` take the component's defaults (0 if none). Does nothing on a despawned entity. */
   add<C extends Component>(e: Entity, c: C, values?: Values<C>) {
+    // A despawned (or never spawned) id takes no components: queries would pick up an entity that does not exist.
+    if (!this.alive[e]) return
     this.register(c)
     const m = meta(c)
     for (const f of m.fields) store(c)[f][e] = (values as Record<string, number> | undefined)?.[f] ?? m.defaults[f] ?? 0
@@ -205,6 +208,7 @@ export class World {
 
   /** Cached: the same components always return the same Query, kept up to date on add/remove. */
   query(...components: Component[]): Query {
+    if (!components.length) throw new Error('world.query needs at least one component')
     for (const c of components) this.register(c)
     const key = components.map((c) => this.ids.get(c)).sort((a, b) => a! - b!).join(',')
     let q = this.queries.get(key)
