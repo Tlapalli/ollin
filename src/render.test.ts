@@ -188,6 +188,38 @@ it('uploads every texture again to a new backend when the GPU context comes back
   expect(pools).toEqual(['old', 'new'])
 })
 
+it('a texture whose upload failed does not shift texture ids when the context comes back', async () => {
+  const uploads: string[] = []
+  const backend = (name: string): Backend => ({
+    name: 'webgl2',
+    createTexture: (img) => {
+      const src = (img as { src?: string }).src ?? 'white pixel'
+      if (src.endsWith('cors.png')) throw new Error('SecurityError: cross-origin image')
+      uploads.push(`${name} ${src}`)
+      return name
+    },
+    begin() {},
+    end() {},
+    frames() {},
+    layer() {},
+    sprites() {},
+    draw() {},
+    createParticles: () => name,
+    writeParticles() {},
+    drawParticles() {},
+  })
+  let restore!: (next: Backend) => void
+  const plugin = (g: Parameters<typeof createRenderer>[0]) => void ({ restore } = createRenderer(g, backend('old')))
+  const game = await createGame({ canvas: { width: 100, height: 100 } as HTMLCanvasElement, plugins: [plugin] })
+  const renderer = game.get(Renderer)
+  await expect(renderer.loadTexture('cors.png')).rejects.toThrow('cross-origin')
+  const b = await renderer.loadTexture('b.png')
+  uploads.length = 0
+  restore(backend('new'))
+  expect(uploads.at(-1)).toBe('new b.png') // the last source re-uploaded is b's, at b's id
+  expect(uploads.length).toBe(b + 1)
+})
+
 it('y-sorts anchored sprites by their real bottom edge', async () => {
   const { game, texture, sprites } = await setup()
   game.get(Renderer).ySort.add(0)

@@ -120,9 +120,13 @@ export async function createGame(options: GameOptions): Promise<Game> {
   // The canvas's size on the page, in CSS pixels and in device pixels, kept by a ResizeObserver.
   let css = { w: 0, h: 0 }
   let device = { w: 0, h: 0 }
-  const measure = (w: number, h: number, dw = Math.round(w * devicePixelRatio), dh = Math.round(h * devicePixelRatio)) => {
+  // Whether the observer reports exact device pixels; without them (Safari) a devicePixelRatio change with the same CSS
+  // size fires no resize, so fit() derives device pixels from the CSS size every frame.
+  let exact = false
+  const measure = (w: number, h: number, dw?: number, dh?: number) => {
     css = { w, h }
-    device = { w: dw, h: dh }
+    exact = dw !== undefined
+    device = { w: dw ?? Math.round(w * devicePixelRatio), h: dh ?? Math.round(h * devicePixelRatio) }
   }
   /** Updates the game size, the canvas resolution and the viewport; runs at the start of every frame. */
   const fit = () => {
@@ -132,6 +136,7 @@ export async function createGame(options: GameOptions): Promise<Game> {
       g.height = canvas.height
       return
     }
+    if (!exact) device = { w: Math.round(css.w * devicePixelRatio), h: Math.round(css.h * devicePixelRatio) }
     if (canvas.width !== device.w) canvas.width = device.w
     if (canvas.height !== device.h) canvas.height = device.h
     if (size === 'auto') {

@@ -464,10 +464,12 @@ export function createRenderer(game: Game, backend: Backend, options: RendererOp
     const { width, height } = img
     const { frameWidth = width, frameHeight = height, margin = 0, spacing = 0 } = options
     const filter = options.filter ?? defaultFilter
+    // Upload first: if it throws (a cross-origin image), no source is kept, so restore never misaligns texture ids.
+    const handle = backend.createTexture(img, filter)
     sources.push([img, filter])
     return (
       textures.push({
-        handle: backend.createTexture(img, filter),
+        handle,
         width,
         height,
         columns: Math.max(1, Math.floor((width - 2 * margin + spacing) / (frameWidth + spacing))),
@@ -719,6 +721,7 @@ export function createRenderer(game: Game, backend: Backend, options: RendererOp
     }
 
     const { width, height } = game
+    if (!width || !height) return // a hidden or collapsed canvas: nothing to draw, and a zero-size view would be NaN
     const { x: vx, y: vy, scale } = game.viewport
     camera.width = width
     camera.height = height
@@ -778,8 +781,10 @@ export function createRenderer(game: Game, backend: Backend, options: RendererOp
 
   return {
     restore(next) {
+      // Rebuild everything on the new backend before switching to it, so a failure leaves the old state whole.
+      const handles = sources.map(([img, filter]) => next.createTexture(img, filter))
+      handles.forEach((handle, i) => (textures[i].handle = handle))
       backend = next
-      sources.forEach(([img, filter], i) => (textures[i].handle = next.createTexture(img, filter)))
       if (frameTexels) next.frames(frameTable.subarray(0, frameTexels * 4))
       pools.clear() // particles alive at the loss are gone; new bursts make new pools
     },

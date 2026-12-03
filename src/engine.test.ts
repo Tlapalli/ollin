@@ -184,6 +184,14 @@ describe('size', () => {
     expect([game.width, game.height, canvas.width, canvas.height]).toEqual([800, 600, 1600, 1200])
   })
 
+  it('follows a devicePixelRatio change even where the observer has no device pixels (Safari)', async () => {
+    const { canvas } = page()
+    const game = await createGame({ canvas, size: 'auto' })
+    globalThis.devicePixelRatio = 3 // the window moved to another screen; no resize event comes
+    game.step(0)
+    expect([canvas.width, canvas.height, game.viewport.scale]).toEqual([3000, 1500, 3])
+  })
+
   it('a fixed size is scaled to fit and centered', async () => {
     const { canvas } = page()
     const game = await createGame({ canvas, size: { width: 320, height: 180 } })

@@ -25,6 +25,18 @@ Fixed (behavior changes, no signature changes):
 - Input: `pressed` is cleared when the page loses focus, so a key pressed right before switching away does not fire
   on return; drags keep their pointer when it leaves the canvas (pointer capture); a gamepad button press shows even
   while another pad holds the same button.
+- Tiled: groups pass their offset and visibility down to their layers (tiles in a hidden or shifted group were drawn
+  and collided in the wrong place); a layer can have any name, `constructor` included; every tile layer is checked
+  before anything spawns, so a bad layer no longer leaves half a map behind; a map or tileset that fails to download
+  says so instead of failing to parse.
+- Size: where the browser does not report device pixels (Safari), a `devicePixelRatio` change with the same CSS size
+  (zoom, another screen) now updates the canvas resolution. A zero-size canvas skips drawing.
+- Audio: music started while the page is hidden plays when the page comes back, even before the first gesture; a
+  quick hide and show no longer leaves audio suspended; stopping or ending music disconnects it and releases its
+  download; blocked `play()` calls no longer log unhandled rejections.
+- GPU: a texture whose upload fails (a cross-origin image) no longer shifts texture ids when a lost context is
+  restored; restoring builds every texture before switching to the new backend; `webgpu()` falls back to WebGL2 when
+  the adapter cannot create a device, and a failed device recovery logs an error instead of an unhandled rejection.
 
 New:
 
