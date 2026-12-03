@@ -17,8 +17,8 @@ export interface DevtoolsOptions {
 const REFRESH_MS = 250
 
 /**
- * Development overlay: fps, main-thread ms per frame, entity, sprite and draw call counts. Click a sprite while the
- * panel is open to inspect its components live. Add it after `webgl2()`. It is DOM, not sprites, so it survives
+ * Development overlay: fps, main-thread ms per frame, entity, sprite and draw call counts, and the systems that cost
+ * the most. Click a sprite while the panel is open to inspect its components live. Add it after `webgl2()`. It is DOM, not sprites, so it survives
  * scene changes and never shows up in the counts it measures. It also exposes the game as `ollin.game` in the browser
  * console, for poking at entities while it runs.
  */
@@ -49,6 +49,21 @@ export const devtools =
       selected = entityAt(game, sx, sy)
     })
 
+    // Per-system time for systems registered after devtools (scenes, tweens, timers), labeled by the file that registered them and
+    // their name or first code, and summed per label, so a scene restart or many tweens from one line add up.
+    // Earlier plugins (the renderer, input) show as the rest of the frame. Timed only while the panel is visible.
+    const costs = new Map<string, number>()
+    const system = game.system
+    game.system = (fn, stage) => {
+      const label = systemLabel(fn.name, String(fn), new Error().stack ?? '', ENGINE)
+      return system((dt) => {
+        if (panel.hidden) return fn(dt)
+        const t0 = performance.now()
+        fn(dt)
+        costs.set(label, (costs.get(label) ?? 0) + performance.now() - t0)
+      }, stage)
+    }
+
     // Main-thread work = time inside game.step, which covers every stage and the WebGL calls.
     let frames = 0
     let work = 0
@@ -69,13 +84,42 @@ export const devtools =
         panel.textContent =
           `${renderer.backend}  ${Math.round((frames * 1000) / (now - since))} fps  ${(work / frames).toFixed(2)} ms/frame (max ${worst.toFixed(2)})\n` +
           `${world.count} entities  ${drawn} sprites  ${drawCalls} draw calls\n` +
+          heaviest(costs, work, frames) +
           inspect(world, named, selected)
       }
+      costs.clear()
       frames = work = worst = 0
       since = now
     }
   }
 
+
+// Engine code lives next to this file (src/ in the repo, one dist/ folder when published).
+const ENGINE = import.meta.url.slice(0, import.meta.url.lastIndexOf('/') + 1)
+
+/**
+ * @internal Names a system: the file that registered it (first stack frame outside the engine) and its function name,
+ * or the start of its code. Stack line numbers point into the bundled code, not your source, so they are left out.
+ */
+export const systemLabel = (name: string, source: string, stack: string, engine: string) => {
+  const frame = stack
+    .split('\n')
+    .map((line) => /((?:https?|file):\/\/[^\s()]+?):\d+:\d+/.exec(line))
+    .find((m) => m && !m[1].startsWith(engine))
+  const file = frame ? frame[1].split('?')[0].split('/').pop() : ''
+  const body = source.replace(/\s+/g, ' ').replace(/^(async )?(function\s*[\w$]*\s*)?\([^)]*\) (=> )?\{? ?/, '').replace(/ ?\}$/, '')
+  const what = name || (body.length > 48 ? body.slice(0, 47) + '…' : body) || 'system'
+  return file ? `${file}: ${what}` : what
+}
+
+/** @internal The five costliest systems in ms per frame, and the rest of the frame (renderer, earlier plugins). */
+export const heaviest = (costs: Map<string, number>, work: number, frames: number) => {
+  if (!costs.size || !frames) return ''
+  const top = [...costs].sort((a, b) => b[1] - a[1]).slice(0, 5)
+  const timed = [...costs.values()].reduce((a, b) => a + b, 0)
+  const row = (label: string, ms: number) => `  ${(ms / frames).toFixed(2).padStart(6)} ms  ${label}\n`
+  return `systems\n${top.map(([l, ms]) => row(l, ms)).join('')}${row('rest of the frame (renderer, plugins)', Math.max(0, work - timed))}`
+}
 
 const inspect = (world: World, named: [string, Component][], e: Entity) => {
   if (e < 0) return 'click a sprite to inspect it'

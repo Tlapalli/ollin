@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+New:
+
+- Devtools lists the five systems that cost the most, in ms per frame, labeled by the file that registered them and
+  their function name or first line of code, plus the rest of the frame (renderer and plugins). Systems registered
+  before `devtools()` count in the rest.
+
 ## 0.1.0-alpha.4
 
 The last round of API changes before beta: beta freezes the API as it stands after this release, and from then on it
