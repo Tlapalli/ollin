@@ -41,6 +41,21 @@ describe('rapier plugin', () => {
     expect(physics.world.bodies.len()).toBe(2)
   })
 
+  it('removes the body when a component it needs is removed, and never hands out a recycled id its old body', async () => {
+    const { game, world, ball, physics } = await setup()
+    game.step(game.fixedDt)
+    world.remove(ball, Collider)
+    game.step(game.fixedDt)
+    expect([physics.body(ball), physics.world.bodies.len()]).toEqual([undefined, 1]) // no ghost body left colliding
+    world.add(ball, Collider, { shape: Shape.Ball, w: 100 })
+    game.step(game.fixedDt)
+    expect(physics.body(ball)).toBeDefined()
+    world.despawn(ball)
+    const other = world.spawn([Position], [RigidBody], [Collider, { w: 10, h: 10 }])
+    expect(other).toBe(ball)
+    expect(physics.body(other)).toBeUndefined() // before the next tick: the old body is not the new entity's
+  })
+
   it('moves kinematic bodies from Position in the same tick and lets them carry dynamic ones', async () => {
     const game = await createGame({ canvas: {} as HTMLCanvasElement, plugins: [rapier({ gravity: 10, scale: 100 })] })
     const { world } = game

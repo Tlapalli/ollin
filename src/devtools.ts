@@ -43,10 +43,12 @@ export const devtools =
     })
 
     let selected = -1
+    let selectedGeneration = 0
     canvas.addEventListener('pointerdown', (e) => {
       if (panel.hidden) return
       const { x: sx, y: sy } = game.toScreen(e.clientX, e.clientY)
       selected = entityAt(game, sx, sy)
+      if (selected >= 0) selectedGeneration = world.generation(selected)
     })
 
     // Per-system time for systems registered after devtools (scenes, tweens, timers), labeled by the file that registered them and
@@ -85,7 +87,7 @@ export const devtools =
           `${renderer.backend}  ${Math.round((frames * 1000) / (now - since))} fps  ${(work / frames).toFixed(2)} ms/frame (max ${worst.toFixed(2)})\n` +
           `${world.count} entities  ${drawn} sprites  ${drawCalls} draw calls\n` +
           heaviest(costs, work, frames) +
-          inspect(world, named, selected)
+          inspect(world, named, selected >= 0 && world.generation(selected) !== selectedGeneration ? -2 : selected)
       }
       costs.clear()
       frames = work = worst = 0
@@ -122,6 +124,7 @@ export const heaviest = (costs: Map<string, number>, work: number, frames: numbe
 }
 
 const inspect = (world: World, named: [string, Component][], e: Entity) => {
+  if (e === -2) return 'the selected entity was despawned; click a sprite to inspect it'
   if (e < 0) return 'click a sprite to inspect it'
   const lines = named
     .filter(([, c]) => world.has(e, c))

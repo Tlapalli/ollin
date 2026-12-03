@@ -90,11 +90,13 @@ export const rapier = (options: RapierOptions = {}): Plugin =>
       generations.delete(e)
     }
 
-    game.set(Physics, { rapier: RAPIER, world: physics, body: (e) => bodies.get(e), scale })
+    // A recycled id must not hand out the previous entity's body before the next tick removes it.
+    game.set(Physics, { rapier: RAPIER, world: physics, body: (e) => (generations.get(e) === game.world.generation(e) ? bodies.get(e) : undefined), scale })
 
     game.system(() => {
-      // Despawned entities (or a removed RigidBody) leave a body behind; a recycled id comes back with a new generation.
-      for (const e of bodies.keys()) if (!game.world.has(e, RigidBody) || game.world.generation(e) !== generations.get(e)) destroy(e)
+      // A body lives exactly as long as its entity has what created it (Position, RigidBody, Collider): despawning or
+      // removing any of them removes the body; a recycled id comes back with a new generation.
+      for (const e of bodies.keys()) if (!pending.matches(e) || game.world.generation(e) !== generations.get(e)) destroy(e)
       for (const e of pending.entities) if (!bodies.has(e)) create(e)
 
       const { x, y } = Position

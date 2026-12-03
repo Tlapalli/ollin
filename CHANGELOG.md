@@ -13,6 +13,18 @@ Fixed (behavior changes, no signature changes):
 - A `Text` handle kept across a scene change (or after its glyphs were despawned) no longer restyles or despawns the
   entities that reuse their ids.
 - `Text`'s docs said to remove it with `destroy`, which does not exist: use `text.set('')`.
+- `entityAt` returns the sprite drawn on top: on the same z it follows texture order and y-sorting like the renderer,
+  skips points outside a layer's `clip`, and hits interpolated sprites where they are drawn.
+- `camera.follow(e)` takes `e`'s generation when called, so an entity despawned before the next frame is never
+  followed through its recycled id. The devtools inspector stops showing an entity once it is despawned.
+- Rapier: removing `Collider` or `Position` removes the body (it used to keep colliding), and `physics.body(e)` returns
+  `undefined` for a recycled id until the new entity's body exists.
+- `createGame` rejects a `fixedDt` that is not a positive number, `game.step` a negative or non-finite `dt`, and
+  `every` an interval of 0 or less: each used to hang the page. Cancelling `every` from its own callback stops the
+  intervals still due in that frame.
+- Input: `pressed` is cleared when the page loses focus, so a key pressed right before switching away does not fire
+  on return; drags keep their pointer when it leaves the canvas (pointer capture); a gamepad button press shows even
+  while another pad holds the same button.
 
 New:
 

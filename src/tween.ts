@@ -60,12 +60,19 @@ export function after(game: Game, seconds: number, fn: () => void) {
   return stop
 }
 
-/** Calls `fn` every `seconds` of game time until cancelled (or the scene ends). */
+/** Calls `fn` every `seconds` of game time until cancelled (or the scene ends). `seconds` must be more than 0. */
 export function every(game: Game, seconds: number, fn: () => void) {
+  if (!(seconds > 0 && seconds < Infinity)) throw new Error(`every: the interval must be a positive number of seconds, got ${seconds}`)
   let time = 0
-  return game.system((dt) => {
-    for (time += dt; time >= seconds; time -= seconds) fn()
+  let cancelled = false
+  const stop = game.system((dt) => {
+    // A frame that covers several intervals calls fn for each, unless fn cancels it.
+    for (time += dt; time >= seconds && !cancelled; time -= seconds) fn()
   })
+  return () => {
+    cancelled = true
+    stop()
+  }
 }
 
 /** Blends two 0xRRGGBB colors, `t` from 0 (a) to 1 (b). For tinting, which `tween` cannot interpolate. */
